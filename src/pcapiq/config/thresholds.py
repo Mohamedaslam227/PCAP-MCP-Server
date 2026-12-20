@@ -1,0 +1,71 @@
+"""Diagnostic thresholds: defaults plus an optional user TOML override.
+
+Every analysis that raises a finding reports the thresholds it applied in
+``thresholds_used``, so engineers can see why a verdict was reached and
+override it with ``PCAPIQ_THRESHOLDS=/path/to/thresholds.toml``:
+
+    [thresholds]
+    low_signal_dbm = -67
+    high_retry_rate = 0.15
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from pathlib import Path
+import tomllib
+from types import MappingProxyType
+
+from pcapiq.schemas.errors import ConfigurationError
+
+DEFAULT_THRESHOLDS: Mapping[str, float] = MappingProxyType(
+    {
+        "low_signal_dbm": -70,
+        "very_low_signal_dbm": -80,
+        "high_retry_rate": 0.10,
+        "very_high_retry_rate": 0.25,
+        "min_frames_for_rates": 20,
+    }
+)
+
+THRESHOLD_DESCRIPTIONS: Mapping[str, str] = MappingProxyType(
+    {
+        "low_signal_dbm": "Average received signal (dBm) below which a device is flagged as weak.",
+        "very_low_signal_dbm": "Average received signal (dBm) below which a weak signal is critical.",
+        "high_retry_rate": "Fraction of data frames with the retry bit set that is flagged.",
+        "very_high_retry_rate": "Retry fraction above which a retry finding is critical.",
+        "min_frames_for_rates": "Minimum frames before signal or retry rates are judged.",
+    }
+)
+
+
+def load_thresholds(path: str | None) -> dict[str, float]:
+    """Return defaults merged with the TOML file at ``path`` (if given)."""
+    thresholds = dict(DEFAULT_THRESHOLDS)
+    if not path:
+        return thresholds
+
+    file_path = Path(path).expanduser()
+    try:
+        with file_path.open("rb") as handle:
+            document = tomllib.load(handle)
+    except FileNotFoundError as error:
+        raise ConfigurationError(f"Thresholds file not found: {file_path}") from error
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        raise ConfigurationError(f"Thresholds file could not be read: {error}") from error
+
+    overrides = document.get("thresholds", document)
+    if not isinstance(overrides, dict):
+        raise ConfigurationError("[thresholds] must be a table of numbers")
+
+    unknown = sorted(set(overrides) - set(DEFAULT_THRESHOLDS))
+    if unknown:
+        raise ConfigurationError(
+            f"Unknown threshold(s): {', '.join(unknown)}",
+            details={"supported": sorted(DEFAULT_THRESHOLDS)},
+        )
+    for name, value in overrides.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ConfigurationError(f"Threshold {name} must be a number")
+        thresholds[name] = value
+    return thresholds

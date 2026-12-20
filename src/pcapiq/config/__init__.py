@@ -1,0 +1,5 @@
+"""Application configuration."""
+
+from .constants import CAPTURE_SUFFIXES, FLOW_FIELDS, MAC_PATTERN, SUPPORTED_KEY_TYPES
+
+__all__ = ["CAPTURE_SUFFIXES", "FLOW_FIELDS", "MAC_PATTERN", "SUPPORTED_KEY_TYPES"]

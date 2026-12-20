@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uvx ruff check src tests scripts
+      - run: uvx ruff format --check src tests scripts
+
+  test:
+    name: test (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Install TShark (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends tshark
+      - name: Install TShark (macOS)
+        if: runner.os == 'macOS'
+        run: brew install wireshark
+      - name: Install TShark (Windows)
+        if: runner.os == 'Windows'
+        run: choco install wireshark --no-progress -y
+
+      - run: python -m pip install -e ".[dev]"
+      - run: pcapiq doctor
+      - run: python -m pytest -q
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v6
+      - name: Check versions match
+        run: python scripts/check_release.py
+      - run: uv build
+      - name: Inspect distributions
+        run: |
+          python -m zipfile -l dist/*.whl
+          tar tzf dist/*.tar.gz
+      - name: Smoke-test the wheel as users run it
+        run: uvx --from dist/*.whl pcapiq --list-toolsets

@@ -1,6 +1,6 @@
 import unittest
 
-from wifi_pcap_mcp.adapters.tshark.parsers import parse_capinfos
+from pcapiq.adapters.tshark.parsers import parse_capinfos
 
 
 class CapinfosParserTests(unittest.TestCase):

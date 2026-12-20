@@ -1,13 +1,13 @@
 import inspect
 import unittest
 
-from wifi_pcap_mcp.api.error_boundary import tool_boundary
-from wifi_pcap_mcp.api.tools.registry import TOOL_FUNCTIONS
+from pcapiq.api.error_boundary import tool_boundary
+from pcapiq.api.tools.registry import TOOL_FUNCTIONS, TOOL_SPECS
 
 
 class ToolDescriptionTests(unittest.TestCase):
     def test_every_registered_tool_has_a_detailed_description(self) -> None:
-        self.assertEqual(len(TOOL_FUNCTIONS), 23)
+        self.assertEqual(len(TOOL_FUNCTIONS), len(TOOL_SPECS))
         for function in TOOL_FUNCTIONS:
             with self.subTest(tool=function.__name__):
                 description = inspect.getdoc(function)

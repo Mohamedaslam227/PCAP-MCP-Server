@@ -1,7 +1,9 @@
 import unittest
 
-from wifi_pcap_mcp.schemas.errors import ValidationError
-from wifi_pcap_mcp.api.error_boundary import tool_boundary
+from mcp.types import CallToolResult
+
+from pcapiq.api.error_boundary import tool_boundary
+from pcapiq.schemas.errors import ValidationError
 
 
 class ToolBoundaryTests(unittest.TestCase):
@@ -10,20 +12,19 @@ class ToolBoundaryTests(unittest.TestCase):
         def example() -> dict[str, int]:
             return {"value": 7}
 
-        self.assertEqual(
-            example(),
-            {"ok": True, "data": {"value": 7}, "error": None},
-        )
+        self.assertEqual(example(), {"ok": True, "data": {"value": 7}, "error": None})
 
-    def test_maps_expected_error(self) -> None:
+    def test_expected_error_is_flagged_as_mcp_error(self) -> None:
         @tool_boundary
-        def example() -> None:
+        def example() -> dict[str, int]:
             raise ValidationError("bad input", details={"field": "limit"})
 
-        response = example()
-        self.assertFalse(response["ok"])
+        result = example()
+        self.assertIsInstance(result, CallToolResult)
+        self.assertTrue(result.is_error)
+        self.assertFalse(result.structured_content["ok"])
         self.assertEqual(
-            response["error"],
+            result.structured_content["error"],
             {
                 "code": "VALIDATION_ERROR",
                 "message": "bad input",
@@ -32,16 +33,18 @@ class ToolBoundaryTests(unittest.TestCase):
             },
         )
 
-    def test_hides_unexpected_error(self) -> None:
+    def test_unexpected_error_hides_internals(self) -> None:
         @tool_boundary
-        def example() -> None:
+        def example() -> dict[str, int]:
             raise RuntimeError("sensitive internal information")
 
-        response = example()
-        self.assertFalse(response["ok"])
-        self.assertEqual(response["error"]["code"], "INTERNAL_ERROR")
-        self.assertNotIn("sensitive", response["error"]["message"])
-        self.assertTrue(response["error"]["details"]["error_id"])
+        with self.assertLogs("pcapiq.api.error_boundary", level="ERROR"):
+            result = example()
+        self.assertTrue(result.is_error)
+        error = result.structured_content["error"]
+        self.assertEqual(error["code"], "INTERNAL_ERROR")
+        self.assertNotIn("sensitive", result.content[0].text)
+        self.assertTrue(error["details"]["error_id"])
 
 
 if __name__ == "__main__":

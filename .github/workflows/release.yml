@@ -1,0 +1,86 @@
+name: Release
+
+# Push a tag such as v0.2.0 after updating the version in pyproject.toml,
+# server.json (both places), and CHANGELOG.md.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  MCP_PUBLISHER_VERSION: v1.8.36
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v6
+      - name: Check versions match the tag
+        run: python scripts/check_release.py --tag "${GITHUB_REF_NAME}"
+      - run: uv build
+      - run: uvx --from dist/*.whl pcapiq --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write  # PyPI trusted publishing
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  mcp-registry:
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write  # MCP Registry GitHub OIDC login
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install mcp-publisher (pinned, checksum verified)
+        run: |
+          base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          version="${MCP_PUBLISHER_VERSION#v}"
+          curl -sSfLO "${base}/mcp-publisher_linux_amd64.tar.gz"
+          curl -sSfLO "${base}/registry_${version}_checksums.txt"
+          grep " mcp-publisher_linux_amd64.tar.gz$" "registry_${version}_checksums.txt" | sha256sum -c -
+          tar xzf mcp-publisher_linux_amd64.tar.gz mcp-publisher
+      - name: Wait for the PyPI release to be visible
+        run: |
+          version=$(python3 -c "import json; print(json.load(open('server.json'))['version'])")
+          for attempt in $(seq 1 30); do
+            curl -sSf "https://pypi.org/pypi/pcapiq/${version}/json" > /dev/null && exit 0
+            sleep 10
+          done
+          echo "pcapiq ${version} not visible on PyPI" && exit 1
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish
+
+  github-release:
+    needs: mcp-registry
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" dist/* --title "${GITHUB_REF_NAME}" --notes "See CHANGELOG.md for details."
