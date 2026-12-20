@@ -59,10 +59,11 @@ def doctor(toolsets: str | None) -> int:
 
     failures = 0
 
-    def report(ok: bool, label: str, detail: str) -> None:
+    def report(ok: bool, label: str, detail: str, warn_only: bool = False) -> None:
         nonlocal failures
-        failures += 0 if ok else 1
-        print(f"[{'ok' if ok else 'FAIL'}] {label}: {detail}")
+        status = "ok" if ok else "warn" if warn_only else "FAIL"
+        failures += 0 if ok or warn_only else 1
+        print(f"[{status}] {label}: {detail}")
 
     print(f"pcapiq {__version__} on Python {platform.python_version()} ({platform.system()})")
     try:
@@ -90,12 +91,11 @@ def doctor(toolsets: str | None) -> int:
         report(True, "tshark", f"{path} - {client.version()} (minimum {minimum})")
         report(True, "capinfos", find_capinfos(path))
         available = client.available_fields()
-        known = sum(1 for field in INDEX_FIELDS if field.tshark_field in available)
-        report(
-            known == len(INDEX_FIELDS),
-            "dissector fields",
-            f"{known}/{len(INDEX_FIELDS)} index fields supported by this TShark",
-        )
+        missing = [field.column for field in INDEX_FIELDS if field.resolve(available) is None]
+        detail = f"{len(INDEX_FIELDS) - len(missing)}/{len(INDEX_FIELDS)} index fields supported"
+        if missing:
+            detail += f"; unavailable in this TShark, left empty: {', '.join(missing)}"
+        report(not missing, "dissector fields", detail, warn_only=True)
     except ApplicationError as error:
         report(False, "tshark", error.message)
 

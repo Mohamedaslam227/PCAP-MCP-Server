@@ -3,7 +3,14 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from pcapiq.adapters.index.fields import to_bool, to_int, to_int_list, to_mac, to_ssid
+from pcapiq.adapters.index.fields import (
+    INDEX_FIELDS,
+    to_bool,
+    to_int,
+    to_int_list,
+    to_mac,
+    to_ssid,
+)
 from pcapiq.adapters.tshark.parsers import flatten_json_layer, parse_field_list
 from pcapiq.adapters.tshark.runner import KEYS_FILE_NAME, decryption_environment
 from pcapiq.api.tools.registry import (
@@ -139,6 +146,15 @@ class DecryptionEnvironmentTests(unittest.TestCase):
 
 
 class FieldConversionTests(unittest.TestCase):
+    def test_field_falls_back_to_older_tshark_name(self) -> None:
+        he_mcs = next(field for field in INDEX_FIELDS if field.column == "mcs_he")
+        self.assertEqual(he_mcs.resolve({"wlan_radio.11ax.mcs"}), "wlan_radio.11ax.mcs")
+        # TShark 4.4 and older only have the radiotap field.
+        self.assertEqual(
+            he_mcs.resolve({"radiotap.he.data_3.data_mcs"}), "radiotap.he.data_3.data_mcs"
+        )
+        self.assertIsNone(he_mcs.resolve(set()))
+
     def test_ssid(self) -> None:
         self.assertEqual(to_ssid("436f72704e6574"), "CorpNet")
         self.assertEqual(to_ssid("<MISSING>"), "")
