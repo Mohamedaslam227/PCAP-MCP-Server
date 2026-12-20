@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+from typing import BinaryIO
 
 from pcapiq.schemas.errors import TsharkExecutionError, TsharkTimeoutError
 from pcapiq.schemas.models import DecryptionKey
@@ -56,7 +57,13 @@ def decryption_environment(
 
 
 class ProcessRunner:
-    """Start a subprocess, stream its stdout, and enforce a wall-clock timeout."""
+    """Start a subprocess, stream its stdout, and enforce a wall-clock timeout.
+
+    Captures are given to TShark on stdin (``-r -``) from a file Python opened,
+    and exports are read back from stdout (``-w -``). TShark then never opens
+    user paths itself, which confined installs require: Ubuntu 26.04's AppArmor
+    profile only lets ``/usr/bin/tshark`` read files under ``/tmp``.
+    """
 
     def __init__(self, timeout_seconds: float) -> None:
         self.timeout_seconds = timeout_seconds
@@ -65,23 +72,26 @@ class ProcessRunner:
         self,
         command: list[str],
         *,
+        stdin_path: Path | None = None,
         env: Mapping[str, str] | None = None,
         label: str = "TShark",
         hide_reason: bool = False,
     ) -> Iterator[str]:
         """Yield stdout lines. Closing the iterator early stops the process.
 
+        ``stdin_path`` is opened here and connected to the process's stdin.
         Raises ``TsharkTimeoutError`` when the timeout expires and
         ``TsharkExecutionError`` when the process exits with an error after
         producing all of its output.
         """
+        stdin_file = _open_input(stdin_path, label)
         stderr_file = tempfile.TemporaryFile(mode="w+t", encoding="utf-8", errors="replace")  # noqa: SIM115 - closed in finally after the generator ends
         try:
             process = subprocess.Popen(
                 command,
                 stdout=subprocess.PIPE,
                 stderr=stderr_file,
-                stdin=subprocess.DEVNULL,
+                stdin=stdin_file if stdin_file is not None else subprocess.DEVNULL,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
@@ -90,6 +100,8 @@ class ProcessRunner:
             )
         except OSError as error:
             stderr_file.close()
+            if stdin_file is not None:
+                stdin_file.close()
             raise TsharkExecutionError(f"{label} could not be started") from error
 
         timed_out = threading.Event()
@@ -114,11 +126,78 @@ class ProcessRunner:
             if process.poll() is None:
                 process.kill()
                 process.wait()
+            if stdin_file is not None:
+                stdin_file.close()
             stderr_file.seek(0)
             reason = stderr_file.read().strip()[:MAX_REASON_CHARS]
             stderr_file.close()
 
-        if timed_out.is_set():
+        self._check(label, timed_out.is_set(), return_code, reason, hide_reason)
+
+    def run(
+        self,
+        command: list[str],
+        *,
+        stdin_path: Path | None = None,
+        env: Mapping[str, str] | None = None,
+        label: str = "TShark",
+        hide_reason: bool = False,
+    ) -> str:
+        return "".join(
+            self.iter_lines(
+                command, stdin_path=stdin_path, env=env, label=label, hide_reason=hide_reason
+            )
+        )
+
+    def write_to(
+        self,
+        command: list[str],
+        destination: Path,
+        *,
+        stdin_path: Path,
+        env: Mapping[str, str] | None = None,
+        label: str = "TShark",
+        hide_reason: bool = False,
+    ) -> None:
+        """Run a command whose binary stdout is written to ``destination``."""
+        stdin_file = _open_input(stdin_path, label)
+        assert stdin_file is not None
+        with (
+            stdin_file,
+            destination.open("wb") as sink,
+            tempfile.TemporaryFile(mode="w+t", encoding="utf-8", errors="replace") as stderr_file,
+        ):
+            try:
+                process = subprocess.Popen(
+                    command,
+                    stdin=stdin_file,
+                    stdout=sink,
+                    stderr=stderr_file,
+                    env=dict(env) if env is not None else None,
+                    creationflags=creation_flags(),
+                )
+            except OSError as error:
+                raise TsharkExecutionError(f"{label} could not be started") from error
+            timed_out = False
+            try:
+                return_code: int | None = process.wait(timeout=self.timeout_seconds)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+                timed_out, return_code = True, None
+            stderr_file.seek(0)
+            reason = stderr_file.read().strip()[:MAX_REASON_CHARS]
+        self._check(label, timed_out, return_code, reason, hide_reason)
+
+    def _check(
+        self,
+        label: str,
+        timed_out: bool,
+        return_code: int | None,
+        reason: str,
+        hide_reason: bool,
+    ) -> None:
+        if timed_out:
             raise TsharkTimeoutError(
                 f"{label} did not finish within {self.timeout_seconds:g} seconds",
                 details={
@@ -139,12 +218,15 @@ class ProcessRunner:
                 },
             )
 
-    def run(
-        self,
-        command: list[str],
-        *,
-        env: Mapping[str, str] | None = None,
-        label: str = "TShark",
-        hide_reason: bool = False,
-    ) -> str:
-        return "".join(self.iter_lines(command, env=env, label=label, hide_reason=hide_reason))
+
+def _open_input(path: Path | None, label: str) -> BinaryIO | None:
+    """Open a capture for a child process's stdin."""
+    if path is None:
+        return None
+    try:
+        return path.open("rb")
+    except OSError as error:
+        raise TsharkExecutionError(
+            f"{label} input could not be opened",
+            details={"reason": f"{path}: {error.strerror or error}"},
+        ) from error

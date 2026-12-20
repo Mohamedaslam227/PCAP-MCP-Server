@@ -19,6 +19,11 @@ class ApplicationError(Exception):
         self.message = message
         self.details = details or {}
 
+    def __str__(self) -> str:
+        # Shown in logs and test output; clients get ``message`` and ``details``.
+        reason = self.details.get("reason")
+        return f"{self.message}: {reason}" if reason else self.message
+
 
 class ValidationError(ApplicationError):
     code = "VALIDATION_ERROR"

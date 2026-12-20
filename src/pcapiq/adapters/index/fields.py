@@ -7,7 +7,7 @@ skipped and stored as NULL, so older Wireshark versions still work.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 import re
 
@@ -94,6 +94,15 @@ class IndexField:
     column: str
     sql_type: str
     convert: Callable[[str], object]
+    # Older TShark versions name some fields differently; tried in order.
+    fallbacks: tuple[str, ...] = ()
+
+    def resolve(self, available: Collection[str]) -> str | None:
+        """Return the name the installed TShark knows this field by, if any."""
+        for name in (self.tshark_field, *self.fallbacks):
+            if name in available:
+                return name
+        return None
 
 
 INDEX_FIELDS: tuple[IndexField, ...] = (
@@ -111,7 +120,14 @@ INDEX_FIELDS: tuple[IndexField, ...] = (
     IndexField("wlan_radio.phy", "phy", "INTEGER", to_int),
     IndexField("wlan_radio.11n.mcs_index", "mcs_ht", "INTEGER", to_int),
     IndexField("wlan_radio.11ac.mcs", "mcs_vht", "INTEGER", to_int),
-    IndexField("wlan_radio.11ax.mcs", "mcs_he", "INTEGER", to_int),
+    # wlan_radio.11ax.mcs exists from TShark 4.6; the radiotap field is older.
+    IndexField(
+        "wlan_radio.11ax.mcs",
+        "mcs_he",
+        "INTEGER",
+        to_int,
+        fallbacks=("radiotap.he.data_3.data_mcs",),
+    ),
     # 802.11 MAC
     IndexField("wlan.fc.type_subtype", "subtype", "INTEGER", to_int),
     IndexField("wlan.fc.retry", "retry", "INTEGER", to_bool),

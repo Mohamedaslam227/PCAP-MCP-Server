@@ -44,7 +44,7 @@ from pcapiq.schemas.models import CaptureInfo
 
 from .fields import INDEX_FIELDS
 
-INDEX_VERSION = 1
+INDEX_VERSION = 2
 BATCH_SIZE = 5000
 INDEXED_COLUMNS = ("bssid", "ta", "ra", "subtype", "time_epoch")
 PURGE_INTERVAL_SECONDS = 3600.0
@@ -237,8 +237,9 @@ class SqliteIndexStore:
     def _build(self, capture: CaptureInfo, path: Path) -> CaptureIndex:
         started = time.perf_counter()
         available = self._tshark.available_fields()
-        extracted = [field for field in INDEX_FIELDS if field.tshark_field in available]
-        columns_present = sorted(field.column for field in extracted)
+        resolved = [(field, field.resolve(available)) for field in INDEX_FIELDS]
+        extracted = [(field, name) for field, name in resolved if name is not None]
+        columns_present = sorted(field.column for field, _ in extracted)
         temporary = path.with_name(f"{path.stem}.{uuid4().hex}.tmp")
 
         connection = sqlite3.connect(temporary)
@@ -250,17 +251,17 @@ class SqliteIndexStore:
             connection.execute("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
 
             insert = (
-                f"INSERT OR REPLACE INTO packets ({', '.join(field.column for field in extracted)}) "
+                f"INSERT OR REPLACE INTO packets ({', '.join(f.column for f, _ in extracted)}) "
                 f"VALUES ({', '.join('?' for _ in extracted)})"
             )
             batch: list[tuple[object, ...]] = []
             packet_count = 0
             for row in self._tshark.iter_fields(
                 capture,
-                [field.tshark_field for field in extracted],
+                [name for _, name in extracted],
                 all_occurrences=True,
             ):
-                batch.append(tuple(field.convert(row[field.tshark_field]) for field in extracted))
+                batch.append(tuple(field.convert(row[name]) for field, name in extracted))
                 packet_count += 1
                 if len(batch) >= BATCH_SIZE:
                     connection.executemany(insert, batch)

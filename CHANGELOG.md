@@ -30,6 +30,10 @@ First release published to PyPI and the MCP Registry.
   `doctor` reports cache usage.
 
 ### Changed
+- TShark reads captures from stdin and writes exports to stdout, so it
+  never opens user paths. This works with confined installs such as Ubuntu
+  26.04, whose AppArmor profile blocks TShark from reading files outside
+  `/tmp`.
 - Requires `mcp>=2.2,<3`. Versions before 2.2.0 have known vulnerabilities
   (GHSA-qx49-fqc8-xw99, high, and four medium advisories).
 - One TShark pass per capture builds a SQLite index, which later calls reuse.

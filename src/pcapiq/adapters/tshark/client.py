@@ -94,7 +94,7 @@ class TsharkClient:
         the first occurrence is returned.
         """
         with decryption_environment(capture.decryption_keys) as (key_args, env):
-            command = [self.executable, "-n", *key_args, "-r", str(capture.file_path)]
+            command = [self.executable, "-n", *key_args, "-r", "-"]
             if read_count is not None:
                 command.extend(["-c", str(read_count)])
             if display_filter:
@@ -117,7 +117,11 @@ class TsharkClient:
                 ]
             )
             lines = self._runner.iter_lines(
-                command, env=env, label="TShark", hide_reason=bool(capture.decryption_keys)
+                command,
+                stdin_path=capture.file_path,
+                env=env,
+                label="TShark",
+                hide_reason=bool(capture.decryption_keys),
             )
             try:
                 for values in csv.reader(lines, delimiter="\t", quotechar='"'):
@@ -138,7 +142,7 @@ class TsharkClient:
                 "-n",
                 *key_args,
                 "-r",
-                str(capture.file_path),
+                "-",
                 "-c",
                 str(frame_number),
                 "-Y",
@@ -148,7 +152,11 @@ class TsharkClient:
                 "--no-duplicate-keys",
             ]
             output = self._runner.run(
-                command, env=env, label="TShark", hide_reason=bool(capture.decryption_keys)
+                command,
+                stdin_path=capture.file_path,
+                env=env,
+                label="TShark",
+                hide_reason=bool(capture.decryption_keys),
             )
         if not output.strip():
             return None
@@ -187,22 +195,24 @@ class TsharkClient:
                     "-n",
                     *key_args,
                     "-r",
-                    str(capture.file_path),
+                    "-",
                     "-Y",
                     normalized_filter,
                     "-w",
-                    str(temporary),
+                    "-",
                 ]
                 try:
-                    self._runner.run(
+                    self._runner.write_to(
                         command,
+                        temporary,
+                        stdin_path=capture.file_path,
                         env=env,
                         label="TShark export",
                         hide_reason=bool(capture.decryption_keys),
                     )
                 except TsharkExecutionError as error:
                     raise ExportError("Filtered export failed", details=error.details) from error
-            if not temporary.is_file():
+            if not temporary.is_file() or temporary.stat().st_size == 0:
                 raise ExportError("TShark finished without creating an output file")
             temporary.replace(destination)
         finally:
