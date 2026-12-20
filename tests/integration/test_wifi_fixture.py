@@ -20,6 +20,7 @@ from pcapiq.adapters.tshark.executable import find_tshark
 from pcapiq.adapters.tshark.runner import ProcessRunner
 from pcapiq.application.services.analysis_service import AnalysisService
 from pcapiq.application.services.capture_service import CaptureService
+from pcapiq.application.services.export_service import ExportService
 from pcapiq.application.services.packet_service import PacketService
 from pcapiq.application.services.wifi_service import WifiService
 from pcapiq.config.thresholds import load_thresholds
@@ -195,9 +196,50 @@ class NoSecretsOnCommandLineTests(unittest.TestCase):
         self.assertTrue(captured)
         self.assertFalse(any("S3cretPass" in arg for args in captured for arg in args))
 
+    def test_tshark_reads_captures_from_stdin_not_by_path(self) -> None:
+        # Confined installs (Ubuntu 26.04's AppArmor profile) stop TShark from
+        # opening files in user folders, so the path must never reach TShark.
+        captured: list[list[str]] = []
+        original = subprocess.Popen.__init__
 
-if __name__ == "__main__":
-    unittest.main()
+        def spy(self: subprocess.Popen, args, *rest, **kwargs):  # type: ignore[no-untyped-def]
+            captured.append([str(item) for item in args])
+            return original(self, args, *rest, **kwargs)
+
+        subprocess.Popen.__init__ = spy  # type: ignore[method-assign]
+        try:
+            repository = InMemoryCaptureRepository()
+            CaptureService(repository, CaptureFileSystem()).load(str(FIXTURE), "office")
+            packets = PacketService(repository, TsharkClient(ProcessRunner(60)))
+            packets.filter("office", "eapol", 2)
+            packets.dissect("office", 1)
+        finally:
+            subprocess.Popen.__init__ = original  # type: ignore[method-assign]
+        tshark_runs = [args for args in captured if "-r" in args]
+        self.assertTrue(tshark_runs)
+        for args in tshark_runs:
+            self.assertEqual(args[args.index("-r") + 1], "-")
+            self.assertNotIn(str(FIXTURE), args)
+
+
+@unittest.skipUnless(tshark_available(), "TShark is not installed")
+class ExportTests(unittest.TestCase):
+    def test_export_writes_only_matching_frames(self) -> None:
+        tshark = TsharkClient(ProcessRunner(60))
+        repository = InMemoryCaptureRepository()
+        files = CaptureFileSystem()
+        CaptureService(repository, files).load(str(FIXTURE), "office")
+        export = ExportService(repository, files, tshark)
+        with TemporaryDirectory() as directory:
+            output = Path(directory) / "eapol.pcapng"
+            export.export_filtered("office", "eapol", str(output))
+            self.assertGreater(output.stat().st_size, 0)
+            CaptureService(repository, files).load(str(output), "exported")
+            exported = repository.get("exported")
+            frames = list(tshark.iter_fields(exported, ["eapol.type"]))
+            original = list(tshark.iter_fields(repository.get("office"), ["frame.number"], "eapol"))
+            self.assertEqual(len(frames), len(original))
+            self.assertTrue(all(frame["eapol.type"] for frame in frames))
 
 
 @unittest.skipUnless(tshark_available(), "TShark is not installed")
@@ -260,3 +302,7 @@ class IndexCacheLifecycleTests(unittest.TestCase):
         self.assertEqual(deleted, 1)
         self.assertGreater(freed, 0)
         self.assertEqual(self.index_files(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
