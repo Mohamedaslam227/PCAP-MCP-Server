@@ -4,7 +4,7 @@ All notable changes are listed here. The project follows
 [Semantic Versioning](https://semver.org/). Until 1.0, tool names and
 parameters may still change, and every change is recorded here.
 
-## [0.2.0] - unreleased
+## [0.2.0] - 2026-12-20
 
 First release published to PyPI and the MCP Registry.
 
