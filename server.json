@@ -1,0 +1,50 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Mohamedaslam227/pcapiq",
+  "title": "PcapIQ - Wi-Fi PCAP Analyzer",
+  "description": "Analyze Wi-Fi and network PCAP files with TShark: networks, clients, RF and security findings",
+  "version": "0.2.0",
+  "repository": {
+    "url": "https://github.com/Mohamedaslam227/PCAP-MCP-Server",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "pcapiq",
+      "version": "0.2.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "TSHARK_PATH",
+          "description": "Full path to tshark if it is not on PATH or in the default Wireshark location",
+          "isRequired": false,
+          "format": "filepath"
+        },
+        {
+          "name": "PCAPIQ_TOOLSETS",
+          "description": "Comma-separated toolsets to enable: core, wifi, packets, or all",
+          "isRequired": false,
+          "default": "core,wifi"
+        },
+        {
+          "name": "PCAPIQ_THRESHOLDS",
+          "description": "Path to a TOML file overriding diagnostic thresholds",
+          "isRequired": false,
+          "format": "filepath"
+        },
+        {
+          "name": "PCAPIQ_CACHE_TTL_HOURS",
+          "description": "Hours to keep a capture's analysis index before deleting it (default 24)",
+          "isRequired": false,
+          "format": "number",
+          "default": "24"
+        }
+      ]
+    }
+  ]
+}

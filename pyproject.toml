@@ -1,20 +1,69 @@
 [build-system]
-requires = ["setuptools>=75"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "wifi-pcap-mcp"
-version = "0.1.0"
-description = "MCP server for Wi-Fi PCAP and PCAPNG analysis"
+name = "pcapiq"
+version = "0.2.0"
+description = "MCP server for Wi-Fi (802.11) and network PCAP/PCAPNG analysis with TShark"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Mohamedaslam227" }]
 requires-python = ">=3.11"
+keywords = ["mcp", "model-context-protocol", "wifi", "802.11", "pcap", "wireshark", "tshark"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: System Administrators",
+    "Intended Audience :: Telecommunications Industry",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: System :: Networking :: Monitoring",
+    "Typing :: Typed",
+]
 dependencies = [
-    "mcp[cli]==2.0.0",
-    "pyshark>=0.6,<1",
+    "mcp>=2.2,<3",
 ]
 
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "ruff>=0.8",
+    "scapy>=2.6",  # only for scripts/make_wifi_fixtures.py
+]
+
+[project.urls]
+Homepage = "https://github.com/Mohamedaslam227/PCAP-MCP-Server"
+Issues = "https://github.com/Mohamedaslam227/PCAP-MCP-Server/issues"
+Changelog = "https://github.com/Mohamedaslam227/PCAP-MCP-Server/blob/main/CHANGELOG.md"
+
 [project.scripts]
-wifi-pcap-mcp = "wifi_pcap_mcp.server:main"
+pcapiq = "pcapiq.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["wifi_pcap_mcp*"]
+include = ["pcapiq*"]
+
+[tool.setuptools.package-data]
+pcapiq = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["E501"]  # long strings in tool descriptions and filters are intentional
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+known-first-party = ["pcapiq"]

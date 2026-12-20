@@ -1,0 +1,60 @@
+# Changelog
+
+All notable changes are listed here. The project follows
+[Semantic Versioning](https://semver.org/). Until 1.0, tool names and
+parameters may still change, and every change is recorded here.
+
+## [0.2.0] - unreleased
+
+First release published to PyPI and the MCP Registry.
+
+### Added
+- `get_wifi_networks`: networks per BSSID with SSID (hidden SSIDs included),
+  channel, band, security mode, beacon interval, and signal.
+- `get_wifi_clients`: clients with associated BSSID, retry rate, signal,
+  4-way handshake messages, and disconnect reason codes.
+- Findings with evidence: each finding includes a Wireshark display filter that
+  matches exactly the frames it counts, plus example frame numbers.
+- Configurable thresholds (`PCAPIQ_THRESHOLDS`), returned as
+  `thresholds_used`.
+- Toolsets (`PCAPIQ_TOOLSETS`, `--toolsets`, `--list-toolsets`). `core` and
+  `wifi` are on by default.
+- `pcapiq doctor` checks TShark, Capinfos, fields, thresholds, and the
+  cache directory.
+- Tool titles and annotations (read-only, destructive, idempotent).
+- TShark timeout (`PCAPIQ_TIMEOUT`) and minimum TShark version 3.6.
+- TShark discovery on macOS and Linux default install paths.
+- Capture indexes are deleted 24 hours after they are built
+  (`PCAPIQ_CACHE_TTL_HOURS`), when their capture is unloaded, or with
+  `pcapiq clean`. Index files are named after their capture, and
+  `doctor` reports cache usage.
+
+### Changed
+- Requires `mcp>=2.2,<3`. Versions before 2.2.0 have known vulnerabilities
+  (GHSA-qx49-fqc8-xw99, high, and four medium advisories).
+- One TShark pass per capture builds a SQLite index, which later calls reuse.
+  On a 70 MB capture, a capture summary takes 3.7 s on the first call and
+  milliseconds after that; it previously took 67 s on every call.
+- Failed tool calls are flagged `isError` and keep the `{ok, data, error}`
+  envelope.
+- Decryption keys are passed to TShark in a private temporary config file
+  instead of on the command line.
+- `load_capture(file_path, capture_id="")`: `file_path` comes first, and the
+  ID defaults to the file name.
+- `dissect_packet` returns real Wireshark field names (for example
+  `wlan.fc.retry`) and accepts a `layers` filter.
+- Packet summaries are the Wireshark Info column.
+
+### Removed
+- PyShark dependency.
+- `get_summary` and `get_capture_statistics`, merged into
+  `get_capture_overview`.
+- `get_capture_interfaces` (`get_capture_metadata` includes interfaces).
+- `get_packet_by_number` (use `dissect_packet`).
+- `server.py`, `requirements.txt`, and the Dockerfile. Run
+  `pcapiq` or `python -m pcapiq` instead.
+
+## [0.1.0]
+
+Initial local-only version: 23 tools for capture lifecycle, packets, analysis,
+and export.

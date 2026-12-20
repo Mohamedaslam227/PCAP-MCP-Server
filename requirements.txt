@@ -1,2 +1,0 @@
-# Compatibility entry point for workflows that still use requirements.txt.
--e .

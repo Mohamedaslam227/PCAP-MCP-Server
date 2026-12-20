@@ -1,115 +1,228 @@
-# WiFi PCAP Analyzer MCP
+# PcapIQ
 
-A local MCP server for inspecting Wi-Fi PCAP and PCAPNG files through
-PyShark, TShark, and Capinfos.
-
-## Architecture
-
-```text
-MCP API tools
-        ↓
-application services
-        ↓
-domain contracts and models
-        ↓
-filesystem, repository, and TShark adapters
-```
-
-The code uses a standard `src` package layout:
-
-```text
-src/wifi_pcap_mcp/
-├── server.py                 Composition and MCP runtime
-├── api/                     MCP tools, responses, and the error boundary
-├── application/services/    Capture, packet, analysis, and export workflows
-├── domain/                  Models, repository contracts, typed errors
-├── adapters/                Filesystem, repository, TShark, and Capinfos adapters
-└── config/                  Shared configuration constants
-```
-
-Every registered tool passes through `api/error_boundary.py`. Expected
-application failures receive stable error codes, while unexpected failures are
-logged to stderr with an error ID and returned without a traceback. Successful
-and failed calls share this envelope:
-
-```json
-{"ok": true, "data": {}, "error": null}
-```
-
-The repository stores capture metadata and keys, not live PyShark readers. A
-fresh reader is created and closed for each analysis call.
-
-For a full tool catalog, end-to-end prompts, useful Wireshark filters, and
-structured error tests, see [MCP Server Testing Guide](docs/MCP_TESTING.md).
-
-## Prerequisites
-
-- VS Code with GitHub Copilot and GitHub Copilot Chat
-- Python 3.13 for Windows
-- Wireshark with TShark installed
-
-On Windows, install Wireshark with **TShark** selected. Create the virtual
-environment and install the project:
-
-```powershell
-& "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe" -m venv .venv-windows
-& ".\.venv-windows\Scripts\python.exe" -m pip install -e .
-```
-
-The server checks `PATH`, `TSHARK_PATH`, and the standard
-`C:\Program Files\Wireshark\tshark.exe` location, so TShark does not have to be
-on `PATH` when Wireshark is installed in its default directory.
-
-## Connect to GitHub Copilot in VS Code
-
-The parent workspace already contains `.vscode/mcp.json`. Open the `MCP` folder
-(the parent of this directory) in VS Code, then:
-
-1. Open the Command Palette with `Ctrl+Shift+P`.
-2. Run **MCP: List Servers**.
-3. Select **wifiPcapAnalyzer**, then select **Start**.
-4. Review and accept VS Code's trust prompt.
-5. Open Copilot Chat, select **Agent**, and use **Configure Tools** to confirm
-   that `load_capture`, `get_summary`, `filter_packets`, and `dissect_packet`
-   are enabled.
-
-The workspace configuration launches
-`.venv-windows\Scripts\python.exe` directly. It does not use WSL.
-
-## Try it
-
-Use an absolute Windows path so the server can find the capture reliably:
-
-```text
-Load the Wi-Fi capture at C:\captures\sample.pcap with capture ID sample-wifi,
-summarize it, and identify the most useful Wireshark display filters for
-investigating it.
-```
-
-Copilot should first call `load_capture`. That tool returns a `capture_id`.
-Copilot can pass that ID to the other tools.
-
-## Troubleshooting
-
-- **Server does not start:** run **MCP: List Servers** >
-  **wifiPcapAnalyzer** > **Show Output**.
-- **`tshark` not found:** install Wireshark/TShark, or set `TSHARK_PATH` to the
-  full path of `tshark.exe` before starting VS Code.
-- **Python path changed:** recreate `.venv-windows`, then update `command` in
-  `.vscode/mcp.json` if the workspace was moved.
-- **Tools changed but Copilot shows the old list:** run **MCP: Reset Cached
-  Tools**, then restart the server.
-
-## Run without Copilot
-
-From this directory, start the stdio server with either command:
-
-```powershell
-& ".\.venv-windows\Scripts\python.exe" server.py
-& ".\.venv-windows\Scripts\wifi-pcap-mcp.exe"
-```
-
-The command appears to wait without printing anything; that is normal for a
-stdio MCP server because it is waiting for an MCP client.
+<!-- mcp-name: io.github.Mohamedaslam227/pcapiq -->
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/mohamedaslam227/pcap-mcp-server)](https://m8ven.ai/mcp/mohamedaslam227/pcap-mcp-server)
+
+An [MCP](https://modelcontextprotocol.io) server that lets AI assistants
+(VS Code Copilot, Claude, Cursor, and others) analyze Wi-Fi (802.11) and
+network packet captures with **TShark**. It runs on your machine: captures
+are read from local disk and never uploaded.
+
+Every finding comes with a **Wireshark display filter and example frame
+numbers**, so you can check each claim in Wireshark.
+
+```text
+You:  Load C:\captures\office.pcapng and tell me which clients are struggling.
+
+AI:   aa:aa:aa:00:00:02 retransmits 29% of its data frames (threshold 10%)
+      and is received at -78 dBm. Evidence: 30 frames matching
+      wlan.ta == aa:aa:aa:00:00:02 && wlan.fc.type == 2 && wlan.fc.retry == 1
+      (e.g. frames 49, 54, 58). The AP then deauthenticated it with
+      reason 4 (inactivity).
+```
+
+## Requirements
+
+- **Wireshark with TShark** 3.6 or later (4.x recommended), from
+  [wireshark.org](https://www.wireshark.org/download.html). On Linux:
+  `sudo apt install tshark`. On macOS: `brew install wireshark`.
+- **[uv](https://docs.astral.sh/uv/getting-started/installation/)**, which
+  provides the `uvx` command. uv downloads Python and the server for you.
+
+Check your setup:
+
+```shell
+uvx pcapiq doctor
+```
+
+## Install
+
+Every client runs the same command: `uvx pcapiq`.
+
+**VS Code**: [Install in VS Code](https://insiders.vscode.dev/redirect/mcp/install?name=pcapiq&config=%7B%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22pcapiq%22%5D%7D),
+or add this to `.vscode/mcp.json` (or your user `mcp.json`):
+
+```json
+{
+  "servers": {
+    "pcapiq": { "type": "stdio", "command": "uvx", "args": ["pcapiq"] }
+  }
+}
+```
+
+**Claude Code**:
+
+```shell
+claude mcp add pcapiq -- uvx pcapiq
+```
+
+**Claude Desktop** (`claude_desktop_config.json`) and **Cursor**
+(`~/.cursor/mcp.json`):
+
+```json
+{
+  "mcpServers": {
+    "pcapiq": { "command": "uvx", "args": ["pcapiq"] }
+  }
+}
+```
+
+If the client can't find `uvx`, use its full path (find it with `where uvx`
+on Windows or `which uvx` on macOS and Linux).
+
+## Use it
+
+Give the assistant an absolute path to a `.pcap` or `.pcapng` file:
+
+```text
+Load C:\captures\office.pcapng, list the Wi-Fi networks and their security,
+then find clients with weak signal, high retries, or failed handshakes.
+```
+
+The assistant calls `load_capture` first. The capture ID defaults to the file
+name. The first analysis builds an index of the capture with one TShark pass
+(a few seconds for about 70 MB); later questions about the same capture are
+answered in milliseconds.
+
+## Tools
+
+Tools are grouped into toolsets so clients aren't overloaded; VS Code allows
+128 tools per request across all servers. `core` and `wifi` are on by
+default.
+
+| Toolset | Tools |
+|---|---|
+| `core` (always on) | `load_capture`, `list_loaded_captures`, `unload_capture`, `reload_capture`, `set_decryption_keys`, `get_capture_overview`, `get_capture_metadata`, `get_capture_time_range`, `validate_capture`, `filter_packets`, `dissect_packet` |
+| `wifi` | `get_wifi_networks` (SSID, hidden SSIDs, channel, band, security, beacon signal), `get_wifi_clients` (association, retry rate, signal, 4-way handshake, disconnect reasons) |
+| `packets` | `get_packets_by_time_range`, `get_packets_between_frames`, `get_related_packets`, `get_packet_timeline`, `get_flow_packets`, `get_client_packets`, `get_ap_packets`, `get_transaction_packets`, `export_filtered_capture` |
+
+Enable more with `PCAPIQ_TOOLSETS=core,wifi,packets` (or `all`), or the
+`--toolsets` option. `uvx pcapiq --list-toolsets` prints the current
+list.
+
+Every tool returns `{"ok": true, "data": {...}, "error": null}`. A failed call
+returns `ok: false` with a stable error `code` (for example
+`CAPTURE_NOT_FOUND`, `TSHARK_TIMEOUT`, or `DEPENDENCY_NOT_FOUND`) and is
+flagged as an error to the client.
+
+### Findings
+
+```json
+{
+  "id": "MAC-HIGH-RETRY",
+  "severity": "critical",
+  "subject": "aa:aa:aa:00:00:02",
+  "title": "Client aa:aa:aa:00:00:02 retransmits 29% of its data frames (threshold 10%)",
+  "confidence": "high",
+  "metrics": { "retry_rate": 0.2941, "data_frames": 102 },
+  "evidence": {
+    "display_filter": "wlan.ta == aa:aa:aa:00:00:02 && wlan.fc.type == 2 && wlan.fc.retry == 1",
+    "frame_count": 30,
+    "example_frames": [49, 54, 58, 89, 95]
+  }
+}
+```
+
+`display_filter` matches exactly `frame_count` frames in Wireshark; the test
+suite checks this with real TShark. The thresholds each result used are
+returned in `thresholds_used`.
+
+## Configuration
+
+| Environment variable | Default | Purpose |
+|---|---|---|
+| `PCAPIQ_TOOLSETS` | `core,wifi` | Toolsets to enable: `core`, `wifi`, `packets`, or `all` |
+| `TSHARK_PATH` | auto-detected | Full path to `tshark` |
+| `PCAPIQ_THRESHOLDS` | built-in | TOML file that overrides diagnostic thresholds |
+| `PCAPIQ_TIMEOUT` | `300` | Seconds before a TShark run is stopped |
+| `PCAPIQ_CACHE_DIR` | user cache folder | Where capture indexes are stored |
+| `PCAPIQ_CACHE_TTL_HOURS` | `24` | Hours an index is kept after it is built, then it is deleted |
+| `PCAPIQ_CACHE_MAX_MB` | `2048` | Cache size limit; the oldest indexes are removed first |
+| `PCAPIQ_LOG_LEVEL` | `INFO` | Log level (logs go to stderr) |
+
+Pass variables through your client's `env` setting, for example:
+
+```json
+"pcapiq": {
+  "command": "uvx",
+  "args": ["pcapiq"],
+  "env": { "PCAPIQ_TOOLSETS": "all", "PCAPIQ_THRESHOLDS": "C:\\wifi\\thresholds.toml" }
+}
+```
+
+Thresholds file (any subset; unknown names are rejected at startup):
+
+```toml
+[thresholds]
+low_signal_dbm = -70        # average signal below this is flagged
+very_low_signal_dbm = -80   # ...and is critical below this
+high_retry_rate = 0.10      # data-frame retry fraction flagged
+very_high_retry_rate = 0.25 # ...and critical above this
+min_frames_for_rates = 20   # minimum frames before judging signal or retries
+```
+
+## Disk usage
+
+The first question about a capture builds a small SQLite index of it
+(one file per capture, named after it, such as
+`wifi_office-341cb88f96bf996e.sqlite`), so later questions take milliseconds
+instead of decoding the whole capture again. The index is usually a few
+percent of the capture's size. Your capture files are never changed.
+
+Index files never pile up:
+
+- Each index is deleted **24 hours after it is built**
+  (`PCAPIQ_CACHE_TTL_HOURS`). Expired indexes are removed when the server
+  starts, every hour while it runs, and whenever one is used.
+- `unload_capture` deletes that capture's index immediately.
+- The whole cache never exceeds `PCAPIQ_CACHE_MAX_MB`.
+- `uvx pcapiq clean` deletes every index now, and
+  `uvx pcapiq doctor` shows how many there are and their total size.
+
+Cache location: `%LOCALAPPDATA%\pcapiq\cache` on Windows,
+`~/Library/Caches/pcapiq` on macOS, `~/.cache/pcapiq` on Linux.
+
+## Privacy and security
+
+- Tool results, including MAC addresses, SSIDs, and IP addresses, go to the
+  AI model your client uses. Load only captures you may share with that
+  provider.
+- Decryption keys set with `set_decryption_keys` are written to a private
+  temporary Wireshark configuration directory while TShark runs. They never
+  appear on the command line, in logs, or in tool results. Indexes built from
+  decrypted captures are kept in a temporary folder that is deleted when the
+  server exits.
+- The only tool that writes files is `export_filtered_capture` (in the
+  `packets` toolset), and it never overwrites the source capture.
+
+## Development
+
+```shell
+git clone https://github.com/Mohamedaslam227/PCAP-MCP-Server
+cd PCAP-MCP-Server
+uv venv && uv pip install -e ".[dev]"
+uv run pytest            # unit, TShark integration, and MCP protocol tests
+uv run ruff check src tests scripts
+```
+
+The repository's `.vscode/mcp.json` runs the working copy with every
+toolset. Integration tests use the synthetic capture described in
+[tests/fixtures/wifi/README.md](tests/fixtures/wifi/README.md); regenerate it
+with `python scripts/make_wifi_fixtures.py`. Manual testing steps are in
+[docs/MCP_TESTING.md](docs/MCP_TESTING.md).
+
+### Releasing
+
+1. Update the version in `pyproject.toml` and in both places in
+   `server.json`, then add a `CHANGELOG.md` section.
+2. Run `python scripts/check_release.py`.
+3. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+
+The release workflow builds the package and publishes it to PyPI (trusted
+publishing). It then publishes `server.json` to the MCP Registry (GitHub OIDC)
+and creates a GitHub release.
+
+## License
+
+[MIT](LICENSE)

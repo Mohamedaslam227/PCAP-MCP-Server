@@ -2,10 +2,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from wifi_pcap_mcp.application.services.capture_service import CaptureService
-from wifi_pcap_mcp.schemas.errors import CaptureNotFoundError, ValidationError
-from wifi_pcap_mcp.adapters.file_handlers.capture_repository import InMemoryCaptureRepository
-from wifi_pcap_mcp.adapters.file_handlers.file_system import CaptureFileSystem
+from pcapiq.adapters.file_handlers.capture_repository import InMemoryCaptureRepository
+from pcapiq.adapters.file_handlers.file_system import CaptureFileSystem
+from pcapiq.application.services.capture_service import CaptureService
+from pcapiq.schemas.errors import CaptureNotFoundError, UnsupportedCaptureError
 
 
 class CaptureServiceTests(unittest.TestCase):
@@ -26,7 +26,7 @@ class CaptureServiceTests(unittest.TestCase):
         return capture_file
 
     def test_load_and_list_capture(self) -> None:
-        loaded = self.service.load(" office ", str(self.make_capture()))
+        loaded = self.service.load(str(self.make_capture()), " office ")
         captures = self.service.list_all()
         self.assertEqual(loaded["status"], "loaded")
         self.assertEqual(loaded["capture_id"], "office")
@@ -34,13 +34,17 @@ class CaptureServiceTests(unittest.TestCase):
 
     def test_loading_same_id_is_idempotent(self) -> None:
         capture_file = self.make_capture(".pcap")
-        self.service.load("office", str(capture_file))
-        result = self.service.load("office", str(capture_file))
+        self.service.load(str(capture_file), "office")
+        result = self.service.load(str(capture_file), "office")
         self.assertEqual(result["status"], "already_loaded")
 
-    def test_empty_capture_id_is_rejected(self) -> None:
-        with self.assertRaises(ValidationError):
-            self.service.load(" ", str(self.make_capture(".pcap")))
+    def test_capture_id_defaults_to_file_name(self) -> None:
+        loaded = self.service.load(str(self.make_capture(".pcap")), " ")
+        self.assertEqual(loaded["capture_id"], "capture")
+
+    def test_unsupported_suffix_is_rejected(self) -> None:
+        with self.assertRaises(UnsupportedCaptureError):
+            self.service.load(str(self.make_capture(".txt")))
 
     def test_unknown_capture_has_specific_error(self) -> None:
         with self.assertRaises(CaptureNotFoundError):
