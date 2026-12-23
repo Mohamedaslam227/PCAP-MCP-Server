@@ -3,6 +3,7 @@
 <!-- mcp-name: io.github.Mohamedaslam227/pcapiq -->
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/mohamedaslam227/pcap-mcp-server)](https://m8ven.ai/mcp/mohamedaslam227/pcap-mcp-server)
+[![PcapIQ - Wi-Fi PCAP Analyzer on Serverdex](https://serverdex.io/server/io-github-mohamedaslam227-pcapiq/badge.svg)](https://serverdex.io/server/io-github-mohamedaslam227-pcapiq/score)
 
 An [MCP](https://modelcontextprotocol.io) server that lets AI assistants
 (VS Code Copilot, Claude, Cursor, and others) analyze Wi-Fi (802.11) and
