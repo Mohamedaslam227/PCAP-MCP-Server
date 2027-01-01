@@ -8,6 +8,7 @@ failed or was slow and which frames show it.
 
 from __future__ import annotations
 
+from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 import sqlite3
@@ -26,6 +27,7 @@ from pcapiq.application.services.wifi_service import (
     SUBTYPE_REASSOC_RESPONSE,
     evidence_from,
     int_set,
+    is_unicast,
     validate_limit,
 )
 from pcapiq.application.utils.converters import epoch_to_iso
@@ -100,6 +102,11 @@ DHCP_NAMES = {
 DHCP_ACK, DHCP_NAK = 5, 6
 DHCP_FROM_SERVER = frozenset({2, 5, 6})
 PSK_AKMS = frozenset({2, 4, 6})
+
+JOIN_COLUMNS = (
+    "number, time_epoch, subtype, ta, ra, bssid, auth_alg, auth_seq, status_code, reason_code, "
+    "current_ap, mobility_domain, eap_code, eap_type, eapol_msg, dhcp_type, dhcp_id"
+)
 
 # Display filter that selects exactly the frames collected for each step.
 STEP_FILTERS = {
@@ -181,21 +188,10 @@ class ConnectionService:
                 f"SELECT 1 FROM packets WHERE {INVOLVES_MAC} LIMIT 1", (mac,)
             ).fetchone()
             attempts = split_attempts(mac, _connection_rows(db, mac))
-            security = {
-                bssid: advertised_security(db, bssid) for bssid in {item.bssid for item in attempts}
-            }
-            results, findings = [], []
-            outcomes = {"connected": 0, "failed": 0, "incomplete": 0}
-            for number, attempt in enumerate(attempts, start=1):
-                following = attempts[number] if number < len(attempts) else None
-                attempt.first_data = first_data_frame(db, mac, attempt, following)
-                result, finding = judge_attempt(
-                    mac, number, attempt, security[attempt.bssid], following is None, slow_ms
-                )
-                outcomes[result["outcome"]] += 1
-                if number <= limit:
-                    results.append(result)
-                    findings.extend(finding)
+            judged = _judge_all(db, mac, attempts, {}, slow_ms)
+        outcomes = _count_outcomes(judged)
+        results = [result for result, _ in judged[:limit]]
+        findings = [finding for _, items in judged[:limit] for finding in items]
         return {
             "capture_id": capture.capture_id,
             "client_mac": mac,
@@ -208,6 +204,91 @@ class ConnectionService:
             "thresholds_used": {"slow_connection_ms": slow_ms},
         }
 
+    def diagnose_all(self, capture_id: str) -> dict[str, Any]:
+        """Every client's attempts at once: the findings of ``diagnose``, without the steps."""
+        slow_ms = self._thresholds["slow_connection_ms"]
+        security: dict[str | None, Security] = {}
+        outcomes = Counter[str]()
+        findings: list[Finding] = []
+        clients = 0
+        with self._index.get(self._repository.get(capture_id)).connect() as db:
+            for mac, rows in join_rows_by_client(db, dhcp=True).items():
+                judged = _judge_all(db, mac, split_attempts(mac, rows), security, slow_ms)
+                clients += bool(judged)
+                outcomes.update(_count_outcomes(judged))
+                findings.extend(finding for _, items in judged for finding in items)
+        return {
+            "client_count": clients,
+            "outcomes": {name: outcomes[name] for name in ("connected", "failed", "incomplete")},
+            "findings": sort_findings(findings),
+        }
+
+
+Judged = tuple[dict[str, Any], list[Finding]]
+Security = tuple[bool | None, set[int], str | None]
+
+
+def _judge_all(
+    db: sqlite3.Connection,
+    mac: str,
+    attempts: Sequence[Attempt],
+    security: dict[str | None, Security],
+    slow_ms: float,
+) -> list[Judged]:
+    """Judge each attempt. ``security`` remembers what each AP advertises between calls."""
+    judged = []
+    for number, attempt in enumerate(attempts, start=1):
+        following = attempts[number] if number < len(attempts) else None
+        attempt.first_data = first_data_frame(db, mac, attempt, following)
+        if attempt.bssid not in security:
+            security[attempt.bssid] = advertised_security(db, attempt.bssid)
+        judged.append(
+            judge_attempt(mac, number, attempt, security[attempt.bssid], following is None, slow_ms)
+        )
+    return judged
+
+
+def _count_outcomes(judged: Sequence[Judged]) -> dict[str, int]:
+    counts = {"connected": 0, "failed": 0, "incomplete": 0}
+    for result, _ in judged:
+        counts[result["outcome"]] += 1
+    return counts
+
+
+def join_rows_by_client(
+    db: sqlite3.Connection, only: str | None = None, *, dhcp: bool = False
+) -> dict[str, list[sqlite3.Row]]:
+    """Each client's connection frames, read in one pass over the index.
+
+    DHCP answers may be broadcast, so they go to every client that used the
+    transaction ID.
+    """
+    clients: dict[str, list[sqlite3.Row]] = defaultdict(list)
+    transactions: dict[int, set[str]] = defaultdict(set)
+    if dhcp:
+        for row in db.execute(
+            "SELECT DISTINCT dhcp_id, ta, sa, bssid FROM packets "
+            "WHERE dhcp_id IS NOT NULL AND dhcp_type IS NOT NULL"
+        ):
+            senders = {row["ta"], row["sa"]} - {row["bssid"]}
+            transactions[row["dhcp_id"]] |= {mac for mac in senders if is_unicast(mac)}
+    rows = db.execute(
+        f"SELECT {JOIN_COLUMNS} FROM packets WHERE subtype IN (0, 1, 2, 3, ?, ?, ?) "
+        "OR eap_code IS NOT NULL OR eapol_msg IS NOT NULL "
+        f"{'OR dhcp_type IS NOT NULL ' if dhcp else ''}ORDER BY number",
+        (SUBTYPE_AUTH, *DISCONNECTS),
+    )
+    for row in rows:
+        if row["dhcp_type"] is not None:
+            owners = transactions.get(row["dhcp_id"], set())
+        else:
+            owner = row["ra"] if row["ta"] == row["bssid"] else row["ta"]
+            owners = {owner} if is_unicast(owner) and is_unicast(row["bssid"]) else set()
+        for mac in owners:
+            if only in (None, mac):
+                clients[mac].append(row)
+    return clients
+
 
 def _connection_rows(db: sqlite3.Connection, mac: str) -> list[sqlite3.Row]:
     """Every frame that can move this client's connection forward or end it.
@@ -215,8 +296,7 @@ def _connection_rows(db: sqlite3.Connection, mac: str) -> list[sqlite3.Row]:
     DHCP answers may be broadcast, so they are matched by transaction ID.
     """
     return db.execute(
-        "SELECT number, time_epoch, subtype, ta, ra, bssid, auth_alg, auth_seq, status_code, "
-        "reason_code, current_ap, eap_code, eap_type, eapol_msg, dhcp_type, dhcp_id FROM packets "
+        f"SELECT {JOIN_COLUMNS} FROM packets "
         f"WHERE ({INVOLVES_MAC} AND (subtype IN (0, 1, 2, 3, ?, ?, ?) OR eap_code IS NOT NULL "
         "OR eapol_msg IS NOT NULL)) OR (dhcp_type IS NOT NULL AND dhcp_id IN "
         "(SELECT dhcp_id FROM packets WHERE dhcp_id IS NOT NULL AND ? IN (ta, sa))) ORDER BY number",
@@ -272,9 +352,7 @@ def _starts_attempt(mac: str, current: Attempt, step: str, row: sqlite3.Row) -> 
     return answered or any(name != "association" for name in later)
 
 
-def advertised_security(
-    db: sqlite3.Connection, bssid: str | None
-) -> tuple[bool | None, set[int], str | None]:
+def advertised_security(db: sqlite3.Connection, bssid: str | None) -> Security:
     """(needs a key handshake, AKM suites, SSID) as advertised by the AP; None when unknown."""
     rows = db.execute(
         "SELECT privacy, rsn_akms, wpa_akms, ssid FROM packets WHERE bssid = ? AND subtype IN (?, ?)",
@@ -308,10 +386,10 @@ def judge_attempt(
     mac: str,
     number: int,
     attempt: Attempt,
-    security: tuple[bool | None, set[int], str | None],
+    security: Security,
     is_last: bool,
     slow_ms: float,
-) -> tuple[dict[str, Any], list[Finding]]:
+) -> Judged:
     needs_keys, akms, ssid = security
     steps = [
         judge(mac, attempt.frames[name], akms)

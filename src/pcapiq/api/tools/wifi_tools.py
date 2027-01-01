@@ -5,6 +5,28 @@ from typing import Any
 from pcapiq.bootstrap import container
 
 
+def diagnose_capture(capture_id: str, limit: int = 20) -> dict[str, Any]:
+    """Find what is wrong in a Wi-Fi capture: every check in one call, worst problem first.
+
+    Use this first for open questions such as "what is wrong?" or "why is the
+    Wi-Fi bad?". It checks every client's connection attempts, roams, signal, and
+    retries, every channel's airtime, and every network's security. Findings with
+    the same cause are grouped into one problem, with the clients or APs affected.
+
+    Each problem has evidence (a Wireshark display filter for one example) and a
+    ``next_step``: the tool and arguments that explain it. ``limits`` says what
+    this capture cannot show, for example roams to channels that were not captured.
+
+    Args:
+        capture_id: ID of a currently loaded capture.
+        limit: Maximum problems returned, 1 to 1000.
+
+    Returns:
+        A one-sentence verdict, what was checked, the ranked problems, and limits.
+    """
+    return container().triage.diagnose(capture_id, limit)
+
+
 def get_wifi_networks(capture_id: str, limit: int = 100) -> dict[str, Any]:
     """Discover Wi-Fi networks (one entry per BSSID) from beacons and probe responses.
 

@@ -17,17 +17,17 @@ from typing import Any
 from pcapiq.application.services.connection_service import (
     AUTH_FT,
     AUTH_SAE,
-    DISCONNECTS,
     SUBTYPE_REASSOC_REQUEST,
     Attempt,
+    Security,
     advertised_security,
     first_data_frame,
+    join_rows_by_client,
     judge_attempt,
     split_attempts,
 )
 from pcapiq.application.services.packet_service import normalize_mac
 from pcapiq.application.services.wifi_service import (
-    SUBTYPE_AUTH,
     band_for,
     evidence_from,
     is_unicast,
@@ -105,7 +105,8 @@ class RoamingService:
                 )
             ]
             attempts = {
-                mac: split_attempts(mac, rows) for mac, rows in _join_rows(db, only).items()
+                mac: split_attempts(mac, rows)
+                for mac, rows in join_rows_by_client(db, only).items()
             }
             # Read once per AP: it scans all of the AP's beacons.
             security = {
@@ -252,29 +253,12 @@ def _access_points(db: sqlite3.Connection) -> dict[str, _AccessPoint]:
     }
 
 
-def _join_rows(db: sqlite3.Connection, only: str | None) -> dict[str, list[sqlite3.Row]]:
-    """Each client's connection frames, read in one pass over the index."""
-    clients: dict[str, list[sqlite3.Row]] = defaultdict(list)
-    rows = db.execute(
-        "SELECT number, time_epoch, subtype, ta, ra, bssid, auth_alg, auth_seq, status_code, "
-        "reason_code, current_ap, eap_code, eap_type, eapol_msg, NULL AS dhcp_type, "
-        "NULL AS dhcp_id, mobility_domain FROM packets WHERE subtype IN (0, 1, 2, 3, ?, ?, ?) "
-        "OR eap_code IS NOT NULL OR eapol_msg IS NOT NULL ORDER BY number",
-        (SUBTYPE_AUTH, *DISCONNECTS),
-    )
-    for row in rows:
-        client = row["ra"] if row["ta"] == row["bssid"] else row["ta"]
-        if is_unicast(client) and is_unicast(row["bssid"]) and only in (None, client):
-            clients[client].append(row)
-    return clients
-
-
 def _roams_from_joins(
     db: sqlite3.Connection,
     mac: str,
     attempts: Sequence[Attempt],
     access_points: Mapping[str, _AccessPoint],
-    security: Mapping[str | None, tuple[bool | None, set[int], str | None]],
+    security: Mapping[str | None, Security],
 ) -> list[_Roam]:
     roams: list[_Roam] = []
     connected: tuple[str, float] | None = None  # the last AP known to have let this client in

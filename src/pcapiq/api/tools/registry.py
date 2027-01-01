@@ -44,6 +44,7 @@ from .packet_tools import (
 from .wifi_tools import (
     analyze_channel_airtime,
     analyze_roaming,
+    diagnose_capture,
     diagnose_client_connection,
     get_wifi_clients,
     get_wifi_networks,
@@ -51,7 +52,7 @@ from .wifi_tools import (
 
 TOOLSETS: dict[str, str] = {
     "core": "Capture lifecycle, overview, validation, filtering, and dissection (always on).",
-    "wifi": "Wi-Fi networks and clients, link health, connections, airtime, and roaming.",
+    "wifi": "Wi-Fi diagnosis: networks, clients, link health, connections, airtime, and roaming.",
     "packets": "Targeted packet retrieval (time/frame ranges, flows, clients, APs, transactions) and filtered export.",
 }
 DEFAULT_TOOLSETS: tuple[str, ...] = ("core", "wifi")
@@ -101,6 +102,7 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
     ToolSpec(validate_capture, "core"),
     ToolSpec(filter_packets, "core"),
     ToolSpec(dissect_packet, "core"),
+    ToolSpec(diagnose_capture, "wifi"),
     ToolSpec(get_wifi_networks, "wifi"),
     ToolSpec(get_wifi_clients, "wifi"),
     ToolSpec(diagnose_client_connection, "wifi"),

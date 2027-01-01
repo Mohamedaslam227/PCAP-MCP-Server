@@ -17,6 +17,7 @@ from pcapiq.application.services.connection_service import ConnectionService
 from pcapiq.application.services.export_service import ExportService
 from pcapiq.application.services.packet_service import PacketService
 from pcapiq.application.services.roaming_service import RoamingService
+from pcapiq.application.services.triage_service import TriageService
 from pcapiq.application.services.wifi_service import WifiService
 from pcapiq.config.settings import Settings
 from pcapiq.config.thresholds import load_thresholds
@@ -34,6 +35,7 @@ class Container:
     connection: ConnectionService
     airtime: AirtimeService
     roaming: RoamingService
+    triage: TriageService
 
 
 @cache
@@ -50,6 +52,11 @@ def container() -> Container:
     )
     index.start_maintenance()  # delete expired indexes now and hourly
 
+    wifi = WifiService(repository, index, thresholds)
+    connection = ConnectionService(repository, index, thresholds)
+    airtime = AirtimeService(repository, index, thresholds)
+    roaming = RoamingService(repository, index, thresholds)
+
     return Container(
         settings=settings,
         thresholds=thresholds,
@@ -57,8 +64,9 @@ def container() -> Container:
         packet=PacketService(repository, tshark, index),
         analysis=AnalysisService(repository, tshark, index),
         export=ExportService(repository, file_system, tshark),
-        wifi=WifiService(repository, index, thresholds),
-        connection=ConnectionService(repository, index, thresholds),
-        airtime=AirtimeService(repository, index, thresholds),
-        roaming=RoamingService(repository, index, thresholds),
+        wifi=wifi,
+        connection=connection,
+        airtime=airtime,
+        roaming=roaming,
+        triage=TriageService(repository, index, wifi, connection, airtime, roaming),
     )

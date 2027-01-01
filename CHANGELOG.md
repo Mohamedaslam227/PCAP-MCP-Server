@@ -7,6 +7,9 @@ parameters may still change, and every change is recorded here.
 ## [Unreleased]
 
 ### Added
+- `diagnose_capture`: runs every Wi-Fi check in one call, groups findings with the
+  same cause, ranks them, and names the tool that explains each one. It also
+  says what the capture cannot show.
 - `diagnose_client_connection`: follows one client through every connection
   attempt (authentication, association, 802.1X, key handshake, DHCP, first
   data), times each step, and explains which step failed or was slow. New
