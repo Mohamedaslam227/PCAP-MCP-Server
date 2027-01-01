@@ -141,6 +141,15 @@ class AirtimeTests(unittest.TestCase):
         self.assertEqual(busiest["transmitter_count"], 16)
         self.assertTrue(busiest["truncated"])
 
+    def test_an_idle_channel_has_no_slow_client_or_retry_finding(self) -> None:
+        CaptureService(self.repository, CaptureFileSystem()).load(
+            str(FIXTURES / "wifi_office.pcap"), "idle"
+        )
+        strict = {**load_thresholds(None), "high_retry_airtime": 0.01, "slow_client_ratio": 1}
+        result = AirtimeService(self.repository, self.index, strict).analyze("idle")
+        self.assertGreater(result["channels"][0]["airtime_share_percent"]["data_retries"], 1)
+        self.assertEqual(result["findings"], [])
+
     def test_capture_without_radio_information_has_no_airtime(self) -> None:
         result = self.service.analyze("bare")
         self.assertFalse(result["airtime_available"])

@@ -33,6 +33,8 @@ from pcapiq.schemas.repositories import CaptureRepository
 BUCKETS_PER_SECOND = 10
 SUBTYPE_PROBE_REQUEST = 0x04
 MINIMUM_OBSERVED_SECONDS = 1.0
+# Who uses the data airtime only matters when data fills some of the channel.
+MINIMUM_DATA_UTILIZATION = 0.05
 # Length on air, without the header the capture adapter added.
 AIR_BYTES = "(len - COALESCE(radio_header_len, 0))"
 THRESHOLDS = (
@@ -242,8 +244,9 @@ class AirtimeService:
         data_airtime = item.categories["data"] + item.categories["data_retries"]
         retries = item.categories["data_retries"] / data_airtime if data_airtime else 0.0
         data_frames = sum(talker.data_frames for talker in item.talkers.values())
-        enough = data_frames >= limits["min_frames_for_rates"]
-        if enough and retries > limits["high_retry_airtime"]:
+        if data_airtime < MINIMUM_DATA_UTILIZATION * seconds * 1e6:
+            return findings
+        if data_frames >= limits["min_frames_for_rates"] and retries > limits["high_retry_airtime"]:
             findings.append(
                 Finding(
                     id="AIR-RETRY-OVERHEAD",
