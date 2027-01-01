@@ -8,7 +8,8 @@ from pcapiq.bootstrap import container
 
 INSTRUCTIONS = (
     "Analyze Wi-Fi (802.11) and network PCAP/PCAPNG files with TShark. Start with "
-    "load_capture, then get_capture_overview, get_wifi_networks, or get_wifi_clients. "
+    'load_capture. For "what is wrong?", call diagnose_capture next and follow the '
+    "next_step of each problem; otherwise use get_capture_overview. "
     "Findings include a Wireshark display filter and example frame numbers; cite them "
     "so the engineer can verify each claim in Wireshark, and use dissect_packet on "
     "example frames for detail."

@@ -1,0 +1,35 @@
+name: Wrong or missing finding
+description: PcapIQ said something that the capture does not support, or missed a problem
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues are public.** Do not attach captures from networks you do not own, and replace MAC addresses and network names you want to keep private.
+  - type: textarea
+    id: said
+    attributes:
+      label: What did PcapIQ say?
+      description: The finding, with its ID and display filter if there is one, or the tool and its answer.
+    validations:
+      required: true
+  - type: textarea
+    id: truth
+    attributes:
+      label: What is right, and how can you tell?
+      description: For example, which frames in Wireshark show it.
+    validations:
+      required: true
+  - type: textarea
+    id: capture
+    attributes:
+      label: About the capture
+      description: Capture device, one channel or several, Wi-Fi generation, and whether you can share it.
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `uvx pcapiq doctor`
+      description: Remove your user name from the paths if you like.
+      render: text
+    validations:
+      required: true

@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-import csv
+from dataclasses import replace
 from functools import lru_cache
 import json
 from pathlib import Path
 import re
+from tempfile import TemporaryDirectory
 from typing import Any
 from uuid import uuid4
 
@@ -19,11 +20,14 @@ from pcapiq.schemas.errors import (
 )
 from pcapiq.schemas.models import CaptureInfo
 
+from .capture_slice import write_slice
 from .executable import find_capinfos, find_tshark
 from .parsers import flatten_json_layer, parse_capinfos, parse_field_list
 from .runner import ProcessRunner, decryption_environment
 
 MINIMUM_TSHARK_VERSION = (3, 6)
+# More than the longest A-MPDU, so a sliced frame keeps its whole aggregate.
+SLICE_CONTEXT_FRAMES = 1100
 _VERSION_PATTERN = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 
 
@@ -91,7 +95,9 @@ class TsharkClient:
         ``read_count`` stops TShark after reading that many packets (``-c``),
         which bounds lookups of a known frame number. With
         ``all_occurrences`` repeated fields are comma-joined; otherwise only
-        the first occurrence is returned.
+        the first occurrence is returned. Put a free-text field last: older
+        TShark versions do not escape separators or quotes inside values, so
+        rows are split on tabs only, and only the last value may contain one.
         """
         with decryption_environment(capture.decryption_keys) as (key_args, env):
             command = [self.executable, "-n", *key_args, "-r", "-"]
@@ -109,7 +115,7 @@ class TsharkClient:
                     "-E",
                     "separator=/t",
                     "-E",
-                    "quote=d",
+                    "quote=n",
                     "-E",
                     f"occurrence={'a' if all_occurrences else 'f'}",
                     "-E",
@@ -124,7 +130,8 @@ class TsharkClient:
                 hide_reason=bool(capture.decryption_keys),
             )
             try:
-                for values in csv.reader(lines, delimiter="\t", quotechar='"'):
+                for line in lines:
+                    values = line.rstrip("\n").split("\t", len(fields) - 1)
                     padded = values + [""] * (len(fields) - len(values))
                     yield dict(zip(fields, padded, strict=False))
             finally:
@@ -133,9 +140,32 @@ class TsharkClient:
                     close()
 
     def packet_json(
+        self, capture: CaptureInfo, frame_number: int, *, self_contained: bool = False
+    ) -> dict[str, dict[str, Any]] | None:
+        """Fully dissect one frame; returns ``{layer: {field: value}}`` or None.
+
+        ``self_contained`` states that the frame decodes the same without the
+        traffic long before it, so TShark may be given only its neighbourhood.
+        """
+        if (
+            self_contained
+            and not capture.decryption_keys
+            and frame_number > SLICE_CONTEXT_FRAMES + 1
+        ):
+            with TemporaryDirectory(prefix="pcapiq-slice-") as directory:
+                path = Path(directory) / "slice"
+                number = write_slice(capture.file_path, path, frame_number, SLICE_CONTEXT_FRAMES)
+                layers = (
+                    self._packet_json(replace(capture, file_path=path), number) if number else None
+                )
+            if layers is not None:
+                layers["frame"]["frame.number"] = str(frame_number)
+                return layers
+        return self._packet_json(capture, frame_number)
+
+    def _packet_json(
         self, capture: CaptureInfo, frame_number: int
     ) -> dict[str, dict[str, Any]] | None:
-        """Fully dissect one frame; returns ``{layer: {field: value}}`` or None."""
         with decryption_environment(capture.decryption_keys) as (key_args, env):
             command = [
                 self.executable,

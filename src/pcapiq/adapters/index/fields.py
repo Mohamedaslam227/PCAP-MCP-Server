@@ -53,6 +53,11 @@ def to_text(raw: str) -> str | None:
     return value or None
 
 
+def to_raw(raw: str) -> str | None:
+    """Text kept exactly as TShark printed it."""
+    return raw or None
+
+
 def to_mac(raw: str) -> str | None:
     value = _first(raw).lower().replace("-", ":")
     return value if _MAC.fullmatch(value) else None
@@ -111,13 +116,15 @@ INDEX_FIELDS: tuple[IndexField, ...] = (
     IndexField("frame.len", "len", "INTEGER", to_int),
     IndexField("frame.cap_len", "cap_len", "INTEGER", to_int),
     IndexField("frame.protocols", "protocols", "TEXT", to_text),
-    # Radio
+    # Radio. radiotap.length is the capture's own header, which was never on air.
+    IndexField("radiotap.length", "radio_header_len", "INTEGER", to_int),
     IndexField("wlan_radio.channel", "channel", "INTEGER", to_int),
     IndexField("wlan_radio.frequency", "frequency", "INTEGER", to_int),
     IndexField("wlan_radio.signal_dbm", "signal_dbm", "INTEGER", to_int),
     IndexField("wlan_radio.noise_dbm", "noise_dbm", "INTEGER", to_int),
     IndexField("wlan_radio.data_rate", "data_rate", "REAL", to_float),
     IndexField("wlan_radio.phy", "phy", "INTEGER", to_int),
+    IndexField("wlan_radio.duration", "duration_us", "INTEGER", to_int),
     IndexField("wlan_radio.11n.mcs_index", "mcs_ht", "INTEGER", to_int),
     IndexField("wlan_radio.11ac.mcs", "mcs_vht", "INTEGER", to_int),
     # wlan_radio.11ax.mcs exists from TShark 4.6; the radiotap field is older.
@@ -147,9 +154,20 @@ INDEX_FIELDS: tuple[IndexField, ...] = (
     IndexField("wlan.fixed.status_code", "status_code", "INTEGER", to_int),
     IndexField("wlan.fixed.reason_code", "reason_code", "INTEGER", to_int),
     IndexField("wlan.fixed.auth.alg", "auth_alg", "INTEGER", to_int),
+    IndexField("wlan.fixed.auth_seq", "auth_seq", "INTEGER", to_int),
     IndexField("wlan.rsn.akms.type", "rsn_akms", "TEXT", to_int_list),
     IndexField("wlan.rsn.pcs.type", "rsn_pairwise", "TEXT", to_int_list),
     IndexField("wlan.wfa.ie.wpa.akms.type", "wpa_akms", "TEXT", to_int_list),
+    IndexField("wlan.rsn.capabilities.mfpc", "mfp_capable", "INTEGER", to_bool),
+    IndexField("wlan.rsn.capabilities.mfpr", "mfp_required", "INTEGER", to_bool),
+    IndexField("wlan.mobility_domain.mdid", "mobility_domain", "INTEGER", to_int),
+    IndexField("wlan.fixed.current_ap", "current_ap", "TEXT", to_mac),
+    # BSS Load element: what the AP itself reports
+    IndexField("wlan.qbss.scount", "bss_station_count", "INTEGER", to_int),
+    IndexField("wlan.qbss.cu", "bss_channel_utilization", "INTEGER", to_int),  # 0-255
+    # Authentication
+    IndexField("eap.code", "eap_code", "INTEGER", to_int),
+    IndexField("eap.type", "eap_type", "INTEGER", to_int),
     IndexField("wlan_rsna_eapol.keydes.msgnr", "eapol_msg", "INTEGER", to_int),
     # Network
     IndexField("ip.src", "ip_src", "TEXT", to_text),
@@ -164,6 +182,19 @@ INDEX_FIELDS: tuple[IndexField, ...] = (
     IndexField("dhcp.id", "dhcp_id", "INTEGER", to_int),
     IndexField("dhcp.option.dhcp", "dhcp_type", "INTEGER", to_int),
     IndexField("arp.opcode", "arp_opcode", "INTEGER", to_int),
+    # Wireshark's Info column. Keep this last: it is free text, and the last
+    # column of a row may safely contain the separator.
+    IndexField("_ws.col.info", "info", "TEXT", to_raw, fallbacks=("_ws.col.Info",)),
+)
+
+# Columns packet lookups match on. The index keeps one value per packet, so the
+# build records which of these held several different values in some packet.
+LOOKUP_COLUMNS = frozenset(
+    {
+        *("ta", "ra", "sa", "da", "bssid"),
+        *("ip_src", "ip_dst", "ipv6_src", "ipv6_dst"),
+        *("tcp_stream", "udp_stream", "dns_id", "dhcp_id"),
+    }
 )
 
 INDEX_COLUMNS = tuple(field.column for field in INDEX_FIELDS)

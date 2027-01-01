@@ -4,14 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pcapiq"
-version = "0.2.0"
+version = "0.3.0"
 description = "MCP server for Wi-Fi (802.11) and network PCAP/PCAPNG analysis with TShark"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Mohamedaslam227" }]
 requires-python = ">=3.11"
-keywords = ["mcp", "model-context-protocol", "wifi", "802.11", "pcap", "wireshark", "tshark"]
+keywords = ["mcp", "model-context-protocol", "wifi", "802.11", "pcap", "wireshark", "tshark", "wlan", "packet-analysis", "troubleshooting"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
@@ -38,6 +38,9 @@ dev = [
 
 [project.urls]
 Homepage = "https://github.com/Mohamedaslam227/PCAP-MCP-Server"
+Repository = "https://github.com/Mohamedaslam227/PCAP-MCP-Server"
+Documentation = "https://github.com/Mohamedaslam227/PCAP-MCP-Server#readme"
+Benchmarks = "https://github.com/Mohamedaslam227/PCAP-MCP-Server/blob/main/benchmarks/README.md"
 Issues = "https://github.com/Mohamedaslam227/PCAP-MCP-Server/issues"
 Changelog = "https://github.com/Mohamedaslam227/PCAP-MCP-Server/blob/main/CHANGELOG.md"
 

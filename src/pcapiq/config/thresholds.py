@@ -25,6 +25,16 @@ DEFAULT_THRESHOLDS: Mapping[str, float] = MappingProxyType(
         "high_retry_rate": 0.10,
         "very_high_retry_rate": 0.25,
         "min_frames_for_rates": 20,
+        "slow_connection_ms": 2000,
+        "high_channel_utilization": 0.50,
+        "very_high_channel_utilization": 0.75,
+        "high_beacon_airtime": 0.10,
+        "high_retry_airtime": 0.20,
+        "slow_client_airtime": 0.20,
+        "slow_client_ratio": 3,
+        "slow_roam_ms": 150,
+        "ping_pong_seconds": 30,
+        "deauth_flood_per_second": 10,
     }
 )
 
@@ -35,6 +45,16 @@ THRESHOLD_DESCRIPTIONS: Mapping[str, str] = MappingProxyType(
         "high_retry_rate": "Fraction of data frames with the retry bit set that is flagged.",
         "very_high_retry_rate": "Retry fraction above which a retry finding is critical.",
         "min_frames_for_rates": "Minimum frames before signal or retry rates are judged.",
+        "slow_connection_ms": "Time to join a network (authentication through DHCP) that is flagged.",
+        "high_channel_utilization": "Fraction of a channel's time filled by captured frames that is flagged.",
+        "very_high_channel_utilization": "Channel utilization above which the finding is critical.",
+        "high_beacon_airtime": "Fraction of a channel's time used by beacons and probe responses that is flagged.",
+        "high_retry_airtime": "Fraction of a channel's data airtime spent on retransmissions that is flagged.",
+        "slow_client_airtime": "Share of a channel's data airtime a client must exceed to be called slow.",
+        "slow_client_ratio": "How many times less data per airtime a slow client moves than the channel's other devices.",
+        "slow_roam_ms": "Time to move to another AP (authentication through key handshake) that is flagged.",
+        "ping_pong_seconds": "Returning to the previous AP within this many seconds counts as ping-pong.",
+        "deauth_flood_per_second": "Deauthentication frames within one second, for one AP, above which a flood is flagged.",
     }
 )
 

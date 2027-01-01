@@ -6,16 +6,19 @@ TShark is not installed.
 
 import os
 from pathlib import Path
+import struct
 import subprocess
 from tempfile import TemporaryDirectory
 import time
 import unittest
+from unittest.mock import patch
 
 from pcapiq.adapters.file_handlers.capture_repository import InMemoryCaptureRepository
 from pcapiq.adapters.file_handlers.file_system import CaptureFileSystem
 from pcapiq.adapters.index import SqliteIndexStore
 from pcapiq.adapters.index.store import cache_usage, clear_cache
 from pcapiq.adapters.tshark import TsharkClient
+from pcapiq.adapters.tshark.capture_slice import write_slice
 from pcapiq.adapters.tshark.executable import find_tshark
 from pcapiq.adapters.tshark.runner import ProcessRunner
 from pcapiq.application.services.analysis_service import AnalysisService
@@ -90,6 +93,21 @@ class WifiFixtureTests(unittest.TestCase):
         self.assertEqual(networks["00:11:22:33:44:02"]["security"], "Open")
         self.assertTrue(networks["00:11:22:33:44:03"]["hidden_ssid"])
         self.assertEqual(networks["00:11:22:33:44:04"]["security"], "WEP")
+        corp = networks["00:11:22:33:44:01"]
+        self.assertEqual(corp["management_frame_protection"], "optional")
+        self.assertTrue(corp["fast_transition_80211r"])
+        self.assertEqual(
+            corp["ap_reported_load"],
+            {
+                "maximum_stations": 7,
+                "channel_utilization_percent": {"average": 50.2, "maximum": 50.2},
+            },
+        )
+        hidden = networks["00:11:22:33:44:03"]
+        self.assertEqual(hidden["management_frame_protection"], "none")
+        self.assertFalse(hidden["fast_transition_80211r"])
+        self.assertIsNone(hidden["ap_reported_load"])
+        self.assertIsNone(networks["00:11:22:33:44:02"]["management_frame_protection"])
         ids = {(item["id"], item["subject"]) for item in result["findings"]}
         self.assertEqual(
             ids,
@@ -97,6 +115,7 @@ class WifiFixtureTests(unittest.TestCase):
                 ("SEC-WEP", "00:11:22:33:44:04"),
                 ("SEC-OPEN-NETWORK", "00:11:22:33:44:02"),
                 ("CFG-HIDDEN-SSID", "00:11:22:33:44:03"),
+                ("SEC-NO-PMF", "00:11:22:33:44:03"),
                 ("RF-WEAK-AP-SIGNAL", "00:11:22:33:44:03"),
                 ("RF-WEAK-AP-SIGNAL", "00:11:22:33:44:04"),
             },
@@ -163,12 +182,129 @@ class WifiFixtureTests(unittest.TestCase):
         self.assertEqual(result["correlation"]["method"], "wlan.client_bssid")
         self.assertGreater(result["packet_count"], 1)
 
+    def test_index_stores_the_same_summaries_tshark_prints(self) -> None:
+        info = self.tshark.info_column_field()
+        expected = [
+            (int(row["frame.number"]), row[info])
+            for row in self.tshark.iter_fields(self.capture_info, ["frame.number", info])
+        ]
+        with self.wifi._index.get(self.capture_info).connect() as db:
+            stored = [tuple(row) for row in db.execute("SELECT number, info FROM packets")]
+            airtime = db.execute("SELECT COUNT(*) FROM packets WHERE duration_us > 0").fetchone()[0]
+        self.assertEqual(len(stored), 362)
+        self.assertEqual(stored, expected)
+        self.assertEqual(airtime, 362)
+
+    def test_indexed_lookups_match_tshark(self) -> None:
+        self.wifi._index.get(self.capture_info)
+        indexed = PacketService(self.wifi._repository, self.tshark, self.wifi._index)
+        start = 1734500000.084  # exactly frame 12's timestamp: ranges are inclusive
+        lookups = {
+            "frames": lambda s: s.between_frames("office", 300, 340, 20),
+            "time": lambda s: s.by_time_range("office", start, start + 0.01),
+            "client": lambda s: s.client_packets("office", "aa:aa:aa:00:00:02", 50),
+            "ap": lambda s: s.ap_packets("office", "00:11:22:33:44:02"),
+            "flow": lambda s: s.flow("office", "udp", 0),
+            "eapol": lambda s: s.transaction("office", "eapol", "aa:aa:aa:00:00:03"),
+            "timeline": lambda s: s.timeline("office", "", 30),
+            "related, Wi-Fi": lambda s: s.related("office", 12, 5, 50),
+            "related, UDP": lambda s: s.related("office", 200, 5, 50),
+            "related, beacon": lambda s: s.related("office", 1, 5, 50),
+            "no match": lambda s: s.client_packets("office", "11:11:11:11:11:11"),
+            "no such frame": lambda s: s.related("office", 99999),
+        }
+        for name, lookup in lookups.items():
+            with self.subTest(name):
+                expected = lookup(self.packets)  # no index: always TShark
+                with patch.object(
+                    TsharkClient, "iter_fields", side_effect=AssertionError("TShark was used")
+                ) as tshark:
+                    if name == "no such frame":
+                        tshark.side_effect = lambda *_, **__: iter(())
+                    self.assertEqual(lookup(indexed), expected)
+        self.assertEqual(
+            indexed.by_time_range("office", start, start)["packets"][0]["frame_number"], 12
+        )
+
+    def test_sliced_dissection_matches_full_dissection(self) -> None:
+        self.wifi._index.get(self.capture_info)
+        indexed = PacketService(self.wifi._repository, self.tshark, self.wifi._index)
+        with self.wifi._index.get(self.capture_info).connect() as db:
+            beacon, deauth = (
+                db.execute("SELECT MAX(number) FROM packets WHERE subtype = ?", (kind,)).fetchone()[
+                    0
+                ]
+                for kind in (0x08, 0x0C)
+            )
+            retry = db.execute("SELECT MAX(number) FROM packets WHERE retry = 1").fetchone()[0]
+        with (
+            patch("pcapiq.adapters.tshark.client.SLICE_CONTEXT_FRAMES", 5),
+            patch("pcapiq.adapters.tshark.client.write_slice", wraps=write_slice) as sliced,
+        ):
+            for frame in (beacon, deauth):
+                with self.subTest(frame):
+                    self.assertEqual(
+                        indexed.dissect("office", frame), self.packets.dissect("office", frame)
+                    )
+            self.assertEqual(sliced.call_count, 2)
+            indexed.dissect("office", retry)  # links to an earlier frame by number
+            self.assertEqual(sliced.call_count, 2)
+
+    def test_lookups_use_tshark_until_the_index_exists(self) -> None:
+        with TemporaryDirectory() as directory:
+            store = SqliteIndexStore(self.tshark, Path(directory), 1 << 30, DAY)
+            packets = PacketService(self.wifi._repository, self.tshark, store)
+            self.assertEqual(packets.between_frames("office", 1, 5)["packet_count"], 5)
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
     def test_index_is_reused(self) -> None:
         self.analysis.overview("office")
         cached = list(Path(self.cache.name).glob("*.sqlite"))
         self.assertEqual(len(cached), 1)
         self.analysis.time_range("office", 5)
         self.assertEqual(list(Path(self.cache.name).glob("*.sqlite")), cached)
+
+
+@unittest.skipUnless(tshark_available(), "TShark is not installed")
+class ValidationTests(unittest.TestCase):
+    def test_every_count_matches_its_display_filter(self) -> None:
+        # Damage the fixture: cut some frames short and overwrite the end of others.
+        data = FIXTURE.read_bytes()
+        damaged, position, number = data[:24], 24, 0
+        while position < len(data):
+            seconds, fraction, captured, length = struct.unpack_from("<IIII", data, position)
+            frame = data[position + 16 : position + 16 + captured]
+            position += 16 + captured
+            number += 1
+            if number % 10 == 0:
+                frame = frame[: len(frame) // 2]
+            elif number % 17 == 0:
+                frame = frame[:60] + b"\xff" * len(frame[60:])
+            damaged += struct.pack("<IIII", seconds, fraction, len(frame), length) + frame
+
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "damaged.pcap"
+            path.write_bytes(damaged)
+            repository = InMemoryCaptureRepository()
+            tshark = TsharkClient(ProcessRunner(120))
+            CaptureService(repository, CaptureFileSystem()).load(str(path), "damaged")
+            store = SqliteIndexStore(tshark, Path(directory), 1 << 30, DAY)
+            result = AnalysisService(repository, tshark, store).validate("damaged", 3)
+            self.assertFalse(result["valid"])
+            self.assertEqual(result["issues"]["truncated_packets"]["count"], 36)
+            self.assertGreater(result["issues"]["malformed_packets"]["count"], 0)
+            for name, issue in result["issues"].items():
+                if "display_filter" not in issue:
+                    continue
+                with self.subTest(name):
+                    frames = [
+                        int(row["frame.number"])
+                        for row in tshark.iter_fields(
+                            repository.get("damaged"), ["frame.number"], issue["display_filter"]
+                        )
+                    ]
+                    self.assertEqual(issue["count"], len(frames))
+                    self.assertEqual(issue["example_frames"], frames[:3])
 
 
 @unittest.skipUnless(tshark_available(), "TShark is not installed")

@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Mohamedaslam227/pcapiq",
   "title": "PcapIQ - Wi-Fi PCAP Analyzer",
-  "description": "Analyze Wi-Fi and network PCAP files with TShark: networks, clients, RF and security findings",
-  "version": "0.2.0",
+  "description": "Diagnose Wi-Fi captures with TShark: failed connections, airtime, roaming, and attacks",
+  "version": "0.3.0",
   "repository": {
     "url": "https://github.com/Mohamedaslam227/PCAP-MCP-Server",
     "source": "github"
@@ -13,7 +13,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "pcapiq",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

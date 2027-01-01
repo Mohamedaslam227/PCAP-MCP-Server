@@ -1,0 +1,62 @@
+"""Index build rules that need crafted TShark output."""
+
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from pcapiq.adapters.index import SqliteIndexStore
+from pcapiq.adapters.index.fields import INDEX_FIELDS
+from pcapiq.schemas.models import CaptureInfo
+
+AP, CLIENT, WIRED = "00:11:22:33:44:01", "aa:aa:aa:00:00:01", "00:00:5e:00:01:01"
+
+
+class FakeTshark:
+    def __init__(self, rows: list[dict[str, str]]) -> None:
+        self.rows = rows
+
+    def version(self) -> str:
+        return "TShark 4.6.0"
+
+    def available_fields(self) -> frozenset[str]:
+        return frozenset(field.tshark_field for field in INDEX_FIELDS)
+
+    def iter_fields(self, *_: object, **__: object) -> Iterator[dict[str, str]]:
+        empty = {field.tshark_field: "" for field in INDEX_FIELDS}
+        for row in self.rows:
+            yield {**empty, **row}
+
+
+class IndexStoreTests(unittest.TestCase):
+    def store(self, rows: list[dict[str, str]]) -> SqliteIndexStore:
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        return SqliteIndexStore(FakeTshark(rows), Path(directory.name), 1 << 30, 3600)  # type: ignore[arg-type]
+
+    capture = CaptureInfo("x", Path("x.pcap"), 1, 0.0, datetime.now(UTC))
+
+    def test_packets_with_several_addresses_are_not_answered_from_the_index(self) -> None:
+        # An aggregated (A-MSDU) frame carries one source address per subframe.
+        store = self.store(
+            [
+                {"frame.number": "1", "wlan.ta": AP, "wlan.ra": f"{CLIENT},{CLIENT}"},
+                {"frame.number": "2", "wlan.ta": AP, "wlan.sa": f"{AP},{WIRED}"},
+            ]
+        )
+        for index in (store.get(self.capture), store.peek(self.capture)):  # built, then reopened
+            assert index is not None
+            self.assertEqual(index.multi_valued, {"sa"})
+            self.assertFalse(index.answers_exactly(["ta", "sa"]))
+            self.assertTrue(index.answers_exactly(["ta", "ra", "bssid"]))
+
+    def test_peek_never_builds(self) -> None:
+        store = self.store([{"frame.number": "1"}])
+        self.assertIsNone(store.peek(self.capture))
+        store.get(self.capture)
+        self.assertIsNotNone(store.peek(self.capture))
+
+
+if __name__ == "__main__":
+    unittest.main()

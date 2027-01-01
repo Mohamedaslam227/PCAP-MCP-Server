@@ -8,11 +8,12 @@ can be checked in Wireshark.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 import sqlite3
 from typing import Any
 
+from pcapiq.application.services.network_security import NetworkSecurity, security_findings
 from pcapiq.application.services.packet_service import normalize_mac
 from pcapiq.application.utils.converters import epoch_to_iso
 from pcapiq.schemas.errors import ValidationError
@@ -106,7 +107,7 @@ def is_unicast(mac: str | None) -> bool:
     return bool(mac) and mac != BROADCAST and int(mac[:2], 16) & 1 == 0  # type: ignore[index]
 
 
-def _int_set(value: str | None) -> set[int]:
+def int_set(value: str | None) -> set[int]:
     return {int(part) for part in value.split(",") if part} if value else set()
 
 
@@ -120,11 +121,25 @@ def _evidence(
     rows = db.execute(
         f"SELECT number FROM packets WHERE {where} ORDER BY number", params
     ).fetchall()
+    return evidence_from(display_filter, rows)
+
+
+def evidence_from(display_filter: str, rows: Sequence[sqlite3.Row]) -> Evidence:
+    """Evidence from rows already read, in frame order, with ``number`` first."""
     return Evidence(
         display_filter=display_filter,
         frame_count=len(rows),
         example_frames=tuple(row[0] for row in rows[:MAX_EXAMPLE_FRAMES]),
     )
+
+
+@dataclass
+class _ClientEvents:
+    """Connection frames that involve one client, in frame order."""
+
+    handshake: list[sqlite3.Row] = field(default_factory=list)
+    disconnects: list[sqlite3.Row] = field(default_factory=list)
+    failures: list[sqlite3.Row] = field(default_factory=list)
 
 
 @dataclass
@@ -139,10 +154,47 @@ class _Network:
     privacy: bool = False
     rsn_akms: set[int] = field(default_factory=set)
     wpa_akms: set[int] = field(default_factory=set)
+    mfp_capable: bool = False
+    mfp_required: bool = False
+    fast_transition: bool = False
+    station_counts: list[int] = field(default_factory=list)
+    channel_utilizations: list[int] = field(default_factory=list)
     beacon_intervals: Counter[int] = field(default_factory=Counter)
     signals: list[int] = field(default_factory=list)
     first_seen: float | None = None
     last_seen: float | None = None
+
+
+def _mfp_label(network: _Network) -> str | None:
+    """Management frame protection (802.11w/PMF); None when the network has no RSN element."""
+    if not network.rsn_akms:
+        return None
+    if network.mfp_required:
+        return "required"
+    return "optional" if network.mfp_capable else "none"
+
+
+def _security_of(network: _Network) -> str:
+    return security_label(network.privacy, network.rsn_akms, network.wpa_akms)
+
+
+def _average_signal(network: _Network) -> float | None:
+    signals = network.signals
+    return round(sum(signals) / len(signals), 1) if signals else None
+
+
+def _reported_load(network: _Network) -> dict[str, Any] | None:
+    """Load the AP advertises in its BSS Load element; None when it sends none."""
+    utilizations = [value / 255 * 100 for value in network.channel_utilizations]
+    if not utilizations and not network.station_counts:
+        return None
+    return {
+        "maximum_stations": max(network.station_counts, default=None),
+        "channel_utilization_percent": {
+            "average": round(sum(utilizations) / len(utilizations), 1) if utilizations else None,
+            "maximum": round(max(utilizations), 1) if utilizations else None,
+        },
+    }
 
 
 class WifiService:
@@ -158,10 +210,11 @@ class WifiService:
 
     # ------------------------------------------------------------------ networks
     def networks(self, capture_id: str, limit: int = 100) -> dict[str, Any]:
-        _validate_limit(limit)
+        validate_limit(limit)
         capture = self._repository.get(capture_id)
         index = self._index.get(capture)
         low_signal = self._thresholds["low_signal_dbm"]
+        flood = self._thresholds["deauth_flood_per_second"]
 
         with index.connect() as db:
             networks = self._collect_networks(db)
@@ -172,14 +225,10 @@ class WifiService:
             for network in selected:
                 ssid = _most_common(network.any_ssids)
                 hidden = bool(network.beacon_ssids) and not any(network.beacon_ssids)
-                security = security_label(network.privacy, network.rsn_akms, network.wpa_akms)
+                security = _security_of(network)
                 channel = _most_common(network.channels)
                 frequency = _most_common(network.frequencies)
-                average_signal = (
-                    round(sum(network.signals) / len(network.signals), 1)
-                    if network.signals
-                    else None
-                )
+                average_signal = _average_signal(network)
                 results.append(
                     {
                         "bssid": network.bssid,
@@ -192,6 +241,9 @@ class WifiService:
                         "akm_suites": [
                             AKM_NAMES.get(akm, f"AKM {akm}") for akm in sorted(network.rsn_akms)
                         ],
+                        "management_frame_protection": _mfp_label(network),
+                        "fast_transition_80211r": network.fast_transition,
+                        "ap_reported_load": _reported_load(network),
                         "beacon_count": network.beacon_count,
                         "probe_response_count": network.probe_response_count,
                         "beacon_interval_tu": _most_common(network.beacon_intervals),
@@ -210,6 +262,22 @@ class WifiService:
                         db, network, ssid, hidden, security, average_signal, low_signal
                     )
                 )
+            findings.extend(
+                security_findings(
+                    db,
+                    [
+                        NetworkSecurity(
+                            bssid=network.bssid,
+                            ssid=_most_common(network.any_ssids),
+                            security=_security_of(network),
+                            management_frame_protection=_mfp_label(network),
+                            average_signal=_average_signal(network),
+                        )
+                        for network in ordered
+                    ],
+                    flood,
+                )
+            )
 
         return {
             "capture_id": capture.capture_id,
@@ -218,14 +286,15 @@ class WifiService:
             "truncated": len(networks) > limit,
             "networks": results,
             "findings": sort_findings(findings),
-            "thresholds_used": {"low_signal_dbm": low_signal},
+            "thresholds_used": {"low_signal_dbm": low_signal, "deauth_flood_per_second": flood},
         }
 
     def _collect_networks(self, db: sqlite3.Connection) -> dict[str, _Network]:
         networks: dict[str, _Network] = {}
         rows = db.execute(
             "SELECT time_epoch, subtype, bssid, ssid, channel, ds_channel, frequency, signal_dbm, "
-            "privacy, rsn_akms, wpa_akms, beacon_interval FROM packets "
+            "privacy, rsn_akms, wpa_akms, mfp_capable, mfp_required, mobility_domain, "
+            "bss_station_count, bss_channel_utilization, beacon_interval FROM packets "
             "WHERE subtype IN (?, ?) AND bssid IS NOT NULL",
             (SUBTYPE_BEACON, SUBTYPE_PROBE_RESPONSE),
         )
@@ -252,8 +321,15 @@ class WifiService:
             if row["frequency"] is not None:
                 network.frequencies[row["frequency"]] += 1
             network.privacy = network.privacy or bool(row["privacy"])
-            network.rsn_akms |= _int_set(row["rsn_akms"])
-            network.wpa_akms |= _int_set(row["wpa_akms"])
+            network.rsn_akms |= int_set(row["rsn_akms"])
+            network.wpa_akms |= int_set(row["wpa_akms"])
+            network.mfp_capable = network.mfp_capable or bool(row["mfp_capable"])
+            network.mfp_required = network.mfp_required or bool(row["mfp_required"])
+            network.fast_transition = network.fast_transition or row["mobility_domain"] is not None
+            if row["bss_station_count"] is not None:
+                network.station_counts.append(row["bss_station_count"])
+            if row["bss_channel_utilization"] is not None:
+                network.channel_utilizations.append(row["bss_channel_utilization"])
             timestamp = row["time_epoch"]
             if timestamp is not None:
                 network.first_seen = (
@@ -346,7 +422,7 @@ class WifiService:
 
     # ------------------------------------------------------------------- clients
     def clients(self, capture_id: str, bssid: str = "", limit: int = 100) -> dict[str, Any]:
-        _validate_limit(limit)
+        validate_limit(limit)
         bssid_filter = normalize_mac(bssid, "bssid") if bssid.strip() else None
         capture = self._repository.get(capture_id)
         index = self._index.get(capture)
@@ -370,6 +446,8 @@ class WifiService:
             ssid_by_bssid = self._ssid_by_bssid(db)
             candidates = self._client_rows(db, bssids)
             associations = self._associations(db, candidates)
+            received = self._received_counts(db)
+            events = self._client_events(db, candidates)
 
             entries = []
             for mac, row in candidates.items():
@@ -384,7 +462,14 @@ class WifiService:
             findings: list[Finding] = []
             for mac, row, associated in entries[:limit]:
                 client, client_findings = self._describe_client(
-                    db, mac, row, associated, ssid_by_bssid.get(associated or ""), thresholds
+                    db,
+                    mac,
+                    row,
+                    associated,
+                    ssid_by_bssid.get(associated or ""),
+                    received.get(mac, 0),
+                    events.get(mac) or _ClientEvents(),
+                    thresholds,
                 )
                 clients.append(client)
                 findings.extend(client_findings)
@@ -439,6 +524,44 @@ class WifiService:
                 counts.setdefault(mac, Counter())[bssid] += frames
         return {mac: counter.most_common(1)[0][0] for mac, counter in counts.items()}
 
+    @staticmethod
+    def _received_counts(db: sqlite3.Connection) -> dict[str, int]:
+        return dict(
+            db.execute(
+                "SELECT ra, COUNT(*) FROM packets WHERE ra IS NOT NULL GROUP BY ra"
+            ).fetchall()
+        )
+
+    @staticmethod
+    def _client_events(
+        db: sqlite3.Connection, candidates: Mapping[str, sqlite3.Row]
+    ) -> dict[str, _ClientEvents]:
+        """Read every connection frame once and group it by the clients involved.
+
+        Querying per client would scan the whole index for each one.
+        """
+        disconnect_types = (SUBTYPE_DEAUTH, SUBTYPE_DISASSOC)
+        response_types = (SUBTYPE_AUTH, SUBTYPE_ASSOC_RESPONSE, SUBTYPE_REASSOC_RESPONSE)
+        events: dict[str, _ClientEvents] = {}
+        rows = db.execute(
+            "SELECT number, subtype, reason_code, status_code, eapol_msg, ta, ra, sa, da "
+            "FROM packets WHERE eapol_msg IS NOT NULL OR subtype IN (?, ?) "
+            "OR (subtype IN (?, ?, ?) AND status_code != 0) ORDER BY number",
+            (*disconnect_types, *response_types),
+        )
+        for row in rows:
+            for mac in {row["ta"], row["ra"], row["sa"], row["da"]}:
+                if mac not in candidates:
+                    continue
+                client = events.setdefault(mac, _ClientEvents())
+                if row["eapol_msg"] is not None:
+                    client.handshake.append(row)
+                if row["subtype"] in disconnect_types:
+                    client.disconnects.append(row)
+                elif row["subtype"] in response_types and row["status_code"]:
+                    client.failures.append(row)
+        return events
+
     def _describe_client(
         self,
         db: sqlite3.Connection,
@@ -446,30 +569,11 @@ class WifiService:
         row: sqlite3.Row,
         associated: str | None,
         ssid: str | None,
+        rx_frames: int,
+        events: _ClientEvents,
         thresholds: Mapping[str, float],
     ) -> tuple[dict[str, Any], list[Finding]]:
-        involves = "(ta = ? OR ra = ? OR sa = ? OR da = ?)"
-        mac4 = (mac, mac, mac, mac)
-        rx_frames = db.execute("SELECT COUNT(*) FROM packets WHERE ra = ?", (mac,)).fetchone()[0]
-        handshake = sorted(
-            {
-                value
-                for (value,) in db.execute(
-                    f"SELECT DISTINCT eapol_msg FROM packets WHERE eapol_msg IS NOT NULL AND {involves}",
-                    mac4,
-                )
-            }
-        )
-        deauths = db.execute(
-            f"SELECT number, subtype, reason_code, ta FROM packets WHERE subtype IN (?, ?) AND {involves} "
-            "ORDER BY number",
-            (SUBTYPE_DEAUTH, SUBTYPE_DISASSOC, *mac4),
-        ).fetchall()
-        failed_status = db.execute(
-            f"SELECT number, subtype, status_code FROM packets WHERE subtype IN (?, ?, ?) "
-            f"AND status_code IS NOT NULL AND status_code != 0 AND {involves} ORDER BY number",
-            (SUBTYPE_AUTH, SUBTYPE_ASSOC_RESPONSE, SUBTYPE_REASSOC_RESPONSE, *mac4),
-        ).fetchall()
+        handshake = sorted({item["eapol_msg"] for item in events.handshake})
 
         data_frames = row["data_frames"] or 0
         retry_rate = round(row["data_retries"] / data_frames, 4) if data_frames else None
@@ -484,7 +588,7 @@ class WifiService:
                 "reason_code": item["reason_code"],
                 "reason": REASON_CODES.get(item["reason_code"] or -1),
             }
-            for item in deauths
+            for item in events.disconnects
         ]
         client = {
             "mac": mac,
@@ -556,7 +660,7 @@ class WifiService:
             )
 
         if handshake and 4 not in handshake:
-            timeout = any(item["reason_code"] == 15 for item in deauths)
+            timeout = any(item["reason_code"] == 15 for item in events.disconnects)
             findings.append(
                 Finding(
                     id="SEC-HANDSHAKE-INCOMPLETE",
@@ -575,11 +679,8 @@ class WifiService:
                     ),
                     confidence="high" if timeout else "heuristic",
                     metrics={"messages_seen": handshake},
-                    evidence=_evidence(
-                        db,
-                        f"wlan_rsna_eapol.keydes.msgnr && wlan.addr == {mac}",
-                        f"eapol_msg IS NOT NULL AND {involves}",
-                        mac4,
+                    evidence=evidence_from(
+                        f"wlan_rsna_eapol.keydes.msgnr && wlan.addr == {mac}", events.handshake
                     ),
                 )
             )
@@ -587,6 +688,15 @@ class WifiService:
         if disconnects:
             reasons = sorted(
                 {item["reason_code"] for item in disconnects if item["reason_code"] is not None}
+            )
+            reason_text = (
+                "reason code(s) "
+                + ", ".join(
+                    f"{code} ({REASON_CODES.get(code, 'see IEEE 802.11 table 9-49')})"
+                    for code in reasons
+                )
+                if reasons
+                else "the reason is encrypted or was not captured"
             )
             findings.append(
                 Finding(
@@ -596,25 +706,17 @@ class WifiService:
                     else "info",
                     category="connectivity",
                     subject=mac,
-                    title=(
-                        f"Client {mac} was disconnected {len(disconnects)} time(s); reason code(s) "
-                        + ", ".join(
-                            f"{code} ({REASON_CODES.get(code, 'see IEEE 802.11 table 9-49')})"
-                            for code in reasons
-                        )
-                    ),
+                    title=f"Client {mac} was disconnected {len(disconnects)} time(s); {reason_text}",
                     confidence="exact",
                     metrics={"reason_codes": reasons},
-                    evidence=_evidence(
-                        db,
+                    evidence=evidence_from(
                         f"(wlan.fc.type_subtype == 0x000c || wlan.fc.type_subtype == 0x000a) && wlan.addr == {mac}",
-                        f"subtype IN ({SUBTYPE_DEAUTH}, {SUBTYPE_DISASSOC}) AND {involves}",
-                        mac4,
+                        events.disconnects,
                     ),
                 )
             )
 
-        if failed_status:
+        if events.failures:
             findings.append(
                 Finding(
                     id="CONN-AUTH-ASSOC-FAILURE",
@@ -622,27 +724,24 @@ class WifiService:
                     category="connectivity",
                     subject=mac,
                     title=(
-                        f"Client {mac} received {len(failed_status)} failed authentication/association "
+                        f"Client {mac} received {len(events.failures)} failed authentication/association "
                         f"response(s); status code(s) "
                         + ", ".join(
                             str(code)
-                            for code in sorted({item["status_code"] for item in failed_status})
+                            for code in sorted({item["status_code"] for item in events.failures})
                         )
                     ),
                     confidence="exact",
-                    evidence=_evidence(
-                        db,
+                    evidence=evidence_from(
                         "(wlan.fc.type_subtype == 0x000b || wlan.fc.type_subtype == 0x0001 || "
                         f"wlan.fc.type_subtype == 0x0003) && wlan.fixed.status_code != 0 && wlan.addr == {mac}",
-                        f"subtype IN ({SUBTYPE_AUTH}, {SUBTYPE_ASSOC_RESPONSE}, {SUBTYPE_REASSOC_RESPONSE}) "
-                        f"AND status_code IS NOT NULL AND status_code != 0 AND {involves}",
-                        mac4,
+                        events.failures,
                     ),
                 )
             )
         return client, findings
 
 
-def _validate_limit(limit: int) -> None:
+def validate_limit(limit: int) -> None:
     if limit < 1 or limit > 1000:
         raise ValidationError("limit must be between 1 and 1000")

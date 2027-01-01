@@ -1,0 +1,63 @@
+{
+  "environment": {
+    "system": "Windows 11",
+    "processor_count": 12,
+    "python": "3.13.15",
+    "tshark": "TShark (Wireshark) 4.6.8"
+  },
+  "speed": {
+    "frames": 75296,
+    "capture_megabytes": 17.6,
+    "index_seconds": 12.9,
+    "repeats": 3,
+    "questions": [
+      {
+        "question": "What is wrong with the Wi-Fi?",
+        "tool": "diagnose_capture",
+        "available": false
+      },
+      {
+        "question": "Which networks are there, and how secure are they?",
+        "tool": "get_wifi_networks",
+        "pcapiq_seconds": 0.276,
+        "tshark_seconds": 2.558,
+        "pcapiq_bytes": 3734,
+        "tshark_bytes": 3043015
+      },
+      {
+        "question": "Why can't this client connect?",
+        "tool": "diagnose_client_connection",
+        "available": false
+      },
+      {
+        "question": "Who uses the airtime?",
+        "tool": "analyze_channel_airtime",
+        "available": false
+      },
+      {
+        "question": "Show 20 packets near the end",
+        "tool": "get_packets_between_frames",
+        "pcapiq_seconds": 2.759,
+        "tshark_seconds": 6.429,
+        "pcapiq_bytes": 3272,
+        "tshark_bytes": 2299
+      },
+      {
+        "question": "Show one second from the middle",
+        "tool": "get_packets_by_time_range",
+        "pcapiq_seconds": 5.664,
+        "tshark_seconds": 5.23,
+        "pcapiq_bytes": 39191,
+        "tshark_bytes": 31670
+      },
+      {
+        "question": "Show one client's packets",
+        "tool": "get_client_packets",
+        "pcapiq_seconds": 3.223,
+        "tshark_seconds": 3.769,
+        "pcapiq_bytes": 3589,
+        "tshark_bytes": 3048
+      }
+    ]
+  }
+}

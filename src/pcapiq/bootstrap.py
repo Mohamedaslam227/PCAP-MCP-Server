@@ -10,10 +10,14 @@ from pcapiq.adapters.file_handlers.file_system import CaptureFileSystem
 from pcapiq.adapters.index import SqliteIndexStore
 from pcapiq.adapters.tshark import TsharkClient
 from pcapiq.adapters.tshark.runner import ProcessRunner
+from pcapiq.application.services.airtime_service import AirtimeService
 from pcapiq.application.services.analysis_service import AnalysisService
 from pcapiq.application.services.capture_service import CaptureService
+from pcapiq.application.services.connection_service import ConnectionService
 from pcapiq.application.services.export_service import ExportService
 from pcapiq.application.services.packet_service import PacketService
+from pcapiq.application.services.roaming_service import RoamingService
+from pcapiq.application.services.triage_service import TriageService
 from pcapiq.application.services.wifi_service import WifiService
 from pcapiq.config.settings import Settings
 from pcapiq.config.thresholds import load_thresholds
@@ -28,6 +32,10 @@ class Container:
     analysis: AnalysisService
     export: ExportService
     wifi: WifiService
+    connection: ConnectionService
+    airtime: AirtimeService
+    roaming: RoamingService
+    triage: TriageService
 
 
 @cache
@@ -44,12 +52,21 @@ def container() -> Container:
     )
     index.start_maintenance()  # delete expired indexes now and hourly
 
+    wifi = WifiService(repository, index, thresholds)
+    connection = ConnectionService(repository, index, thresholds)
+    airtime = AirtimeService(repository, index, thresholds)
+    roaming = RoamingService(repository, index, thresholds)
+
     return Container(
         settings=settings,
         thresholds=thresholds,
         capture=CaptureService(repository, file_system, index),
-        packet=PacketService(repository, tshark),
+        packet=PacketService(repository, tshark, index),
         analysis=AnalysisService(repository, tshark, index),
         export=ExportService(repository, file_system, tshark),
-        wifi=WifiService(repository, index, thresholds),
+        wifi=wifi,
+        connection=connection,
+        airtime=airtime,
+        roaming=roaming,
+        triage=TriageService(repository, index, wifi, connection, airtime, roaming),
     )

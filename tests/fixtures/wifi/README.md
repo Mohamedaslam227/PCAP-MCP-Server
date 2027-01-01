@@ -21,7 +21,10 @@ python scripts/make_wifi_fixtures.py
 | `00:11:22:33:44:03` | *(hidden)* | 11 | WPA2-Personal (PSK) | -72 dBm | `CFG-HIDDEN-SSID`, `RF-WEAK-AP-SIGNAL` |
 | `00:11:22:33:44:04` | LegacyWEP | 1 | WEP | -83 dBm | `SEC-WEP`, `RF-WEAK-AP-SIGNAL` |
 
-Each AP sends 20 beacons.
+Each AP sends 20 beacons. CorpNet's beacons also advertise optional management
+frame protection, 802.11r (mobility domain `0x1234`), and a BSS Load element
+with 7 stations and channel utilization 128/255 (50.2%). The other networks
+advertise none of these.
 
 | Client | Story | Expected findings |
 |---|---|---|
@@ -31,3 +34,59 @@ Each AP sends 20 beacons.
 
 The EAPOL frames are structurally valid, but they carry placeholder nonces and
 MICs, so the capture can't be decrypted.
+
+## `wifi_connections.pcap`: one client per connection outcome
+
+Used by `diagnose_client_connection`. Clients are `ba:ba:ba:00:00:0N`.
+
+| N | Network | Story | Expected |
+|---|---|---|---|
+| 1 | CorpSecure (802.1X) | PEAP succeeds, but each of three RADIUS round trips takes 900 ms | connected, `CONN-SLOW-JOIN` on `eap` |
+| 2 | CorpSecure (802.1X) | EAP-Failure, then deauthentication reason 23 | failed at `eap` |
+| 3 | HomePSK (WPA2) | Association refused with status 17 (AP full) | failed at `association` |
+| 4 | Home3 (WPA3) | SAE confirm sent three times, never accepted | failed at `authentication` |
+| 5 | Guest (open) | Three DHCP Discovers, no answer | failed at `dhcp` |
+| 6 | Guest (open) | Full DHCP exchange with broadcast answers, then traffic | connected |
+| 7 | HomePSK (WPA2) | Three authentication requests, no answer | failed at `authentication` |
+| 8 | HomePSK (WPA2) | M1/M2 twice, deauthentication reason 15; then a full join | attempt 1 failed at `key_handshake`, attempt 2 connected |
+
+## `wifi_airtime.pcap`: a crowded channel 6 and a quiet channel 36
+
+Used by `analyze_channel_airtime`. Three seconds.
+
+- Channel 6 has 14 networks beaconing at 1 Mbps (`AIR-BEACON-OVERHEAD`), a fast
+  client `ca:ca:ca:00:00:01` (200 frames at 54 Mbps), and a slow client
+  `ca:ca:ca:00:00:02` (100 frames of the same size at 1 Mbps, one in three a
+  retry). The slow client sends a third of the data but uses almost all of the
+  data airtime (`AIR-SLOW-CLIENT`, `AIR-RETRY-OVERHEAD`), and the channel is
+  more than half full (`AIR-HIGH-UTILIZATION`).
+- Channel 36 has one network, a Wi-Fi 6 client `ca:ca:ca:00:00:03` (100 frames
+  at 114.7 Mbps, whose airtime TShark does not compute), and no findings.
+
+## `wifi_roaming.pcap`: one client per kind of roam
+
+Used by `analyze_roaming`. Network "Campus" (802.1X, 802.11r) has AP
+`00:11:22:33:77:01` on channel 36 and AP `...:02` on channel 40. Clients are
+`da:da:da:00:00:0N`.
+
+| N | What happens | Expected |
+|---|---|---|
+| 1 | 802.11r roam | 23 ms handover, 60 ms data gap |
+| 2 | Full 802.1X login, 200 ms per RADIUS round trip | `ROAM-SLOW`, 653 ms |
+| 3 | New AP answers status 17 (full) | `ROAM-FAILED` at `association` |
+| 4 | Roams there and back twice | 4 roams, 3 returns: `ROAM-PING-PONG` |
+| 5 | Data moves to the other AP, handshake not captured | 1 roam, no handover time |
+| 6 | Comes from an AP the capture never heard (`...:03`) | 1 roam, old channel unknown |
+| 7 | Joins the network "Visitors" | not a roam |
+| 8 | Joins the other AP after 31 s of silence | not a roam |
+
+## `wifi_security.pcap`: attacks and the harmless cases next to them
+
+Used by `get_wifi_networks`. BSSIDs are `00:11:22:33:88:0N`, beacons at -62 dBm.
+
+| N | Network | What happens | Expected |
+|---|---|---|---|
+| 1, 2 | Office, WPA2 without 802.11w | 40 deauthentications in the name of N=1 over 2 s, at -30 dBm | `SEC-DEAUTH-FLOOD` (critical, forged), `SEC-NO-PMF` |
+| 3 | Office, open | a rogue copy | `SEC-MIXED-SECURITY` (critical), `SEC-OPEN-NETWORK` |
+| 4, 5 | Home, WPA2/WPA3 and WPA2 | N=5 sends 5 deauthentications | `SEC-MIXED-SECURITY` (info), `SEC-NO-PMF` for N=5, no flood |
+| 6 | Cafe, WPA2/WPA3 | 15 deauthentications within a second at the AP's own signal | `SEC-DEAUTH-FLOOD` (warning) |

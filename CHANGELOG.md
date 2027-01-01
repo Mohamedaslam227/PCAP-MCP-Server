@@ -4,6 +4,58 @@ All notable changes are listed here. The project follows
 [Semantic Versioning](https://semver.org/). Until 1.0, tool names and
 parameters may still change, and every change is recorded here.
 
+## [0.3.0] - 2027-01-01
+
+Explains why Wi-Fi is bad, not only what is in the capture: failed connections,
+busy channels, slow roams, and attacks, or all of them in one call.
+
+### Added
+- `diagnose_capture`: runs every Wi-Fi check in one call, groups findings with the
+  same cause, ranks them, and names the tool that explains each one. It also
+  says what the capture cannot show.
+- `diagnose_client_connection`: follows one client through every connection
+  attempt (authentication, association, 802.1X, key handshake, DHCP, first
+  data), times each step, and explains which step failed or was slow. New
+  threshold: `slow_connection_ms`.
+- `analyze_channel_airtime`: how full each channel is, which devices and
+  networks use the airtime, and how much goes to beacons, retransmissions, and
+  slow clients, with configurable thresholds. Airtime of Wi-Fi 6 and newer
+  frames, which TShark does not compute, is estimated and labelled as such.
+- `analyze_roaming`: every client move between APs of a network, with the
+  method (802.11r, full login, key handshake), handover time, and data gap.
+  Flags failed roams, slow roams, and clients bouncing between APs. New
+  thresholds: `slow_roam_ms`, `ping_pong_seconds`.
+- `get_wifi_networks` flags deauthentication floods (and whether the signal shows
+  they are forged), one SSID offered with different security, and networks
+  without management frame protection. New threshold: `deauth_flood_per_second`.
+- `get_wifi_networks` reports management frame protection (802.11w),
+  802.11r fast roaming support, and the station count and channel utilization
+  the AP advertises (BSS Load element).
+- `benchmarks/`: a script that measures accuracy, speed, and answer size through
+  MCP, with the results and a comparison with other servers.
+- Contributing guide, security policy, code of conduct, and issue forms.
+- The capture index stores each packet's Info summary, airtime, EAP, and
+  roaming fields. Existing indexes are rebuilt once.
+
+### Changed
+- `get_wifi_clients` is much faster on captures with many clients: it reads
+  the index a fixed number of times instead of several times per client.
+  Results are unchanged.
+- Frame range, time range, client, AP, TCP/UDP flow, DNS/DHCP/TCP/EAPOL
+  transaction, related-packet, and unfiltered timeline lookups are answered
+  from the capture index once it exists, in milliseconds instead of a full
+  TShark pass.
+- `validate_capture` runs one TShark pass instead of five.
+- `dissect_packet` no longer decodes the whole capture up to a management,
+  control, or encrypted data frame once the index exists. Frames that depend on
+  earlier traffic, and captures with decryption keys, are decoded as before.
+
+### Fixed
+- Client disconnect findings no longer end in an empty reason when the
+  disconnect frame is encrypted.
+- Time ranges no longer drop a packet captured at exactly the start or end
+  time.
+
 ## [0.2.0] - 2026-12-20
 
 First release published to PyPI and the MCP Registry.

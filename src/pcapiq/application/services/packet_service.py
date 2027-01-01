@@ -1,15 +1,36 @@
-"""Packet filtering, dissection, lookup, and correlation use cases."""
+"""Packet filtering, dissection, lookup, and correlation use cases.
 
+Lookups with a known shape (frame or time ranges, clients, APs, streams,
+transactions) are answered from the capture index when it is ready and can
+answer them exactly. Everything else, including any display filter the caller
+writes, runs through TShark. Both paths return the same packets.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
 from ipaddress import IPv4Address, ip_address
+import logging
 import math
+import sqlite3
 from typing import Any
 
 from pcapiq.application.utils.converters import as_int, timestamp_value
 from pcapiq.config import FLOW_FIELDS, MAC_PATTERN
 from pcapiq.schemas.errors import ValidationError
 from pcapiq.schemas.models import CaptureInfo
-from pcapiq.schemas.ports import PacketAnalyzer
+from pcapiq.schemas.ports import PacketAnalyzer, PacketIndexProvider
 from pcapiq.schemas.repositories import CaptureRepository
+
+logger = logging.getLogger(__name__)
+
+# A frame made only of these layers is a management, control, or encrypted data
+# frame: nothing in it is reassembled from, or matched with, distant frames.
+SELF_CONTAINED_LAYERS = frozenset({"radiotap", "wlan_radio", "wlan", "data"})
+
+WLAN_ADDRESS_COLUMNS = ("ta", "ra", "sa", "da", "bssid")
+INVOLVES_MAC = f"? IN ({', '.join(WLAN_ADDRESS_COLUMNS)})"
 
 CORRELATION_FIELDS = [
     "frame.time_epoch",
@@ -31,19 +52,72 @@ CORRELATION_FIELDS = [
 ]
 
 
+# Index column behind each correlation field, and how TShark prints its value.
+# Ethernet addresses are not indexed.
+CORRELATION_COLUMNS = {
+    "frame.time_epoch": ("time_epoch", "{!r}"),
+    "tcp.stream": ("tcp_stream", "{}"),
+    "dhcp.id": ("dhcp_id", "0x{:08x}"),
+    "dns.id": ("dns_id", "0x{:04x}"),
+    "udp.stream": ("udp_stream", "{}"),
+    "wlan.bssid": ("bssid", "{}"),
+    "wlan.sa": ("sa", "{}"),
+    "wlan.da": ("da", "{}"),
+    "wlan.ta": ("ta", "{}"),
+    "wlan.ra": ("ra", "{}"),
+    "ip.src": ("ip_src", "{}"),
+    "ip.dst": ("ip_dst", "{}"),
+    "ipv6.src": ("ipv6_src", "{}"),
+    "ipv6.dst": ("ipv6_dst", "{}"),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class IndexQuery:
+    """The SQL equivalent of a display filter, and the columns it matches on."""
+
+    where: str
+    params: tuple[Any, ...] = ()
+    columns: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Correlation:
+    method: str
+    confidence: str
+    display_filter: str | None = None
+    query: IndexQuery | None = None
+
+
 class PacketService:
-    def __init__(self, repository: CaptureRepository, tshark: PacketAnalyzer) -> None:
+    def __init__(
+        self,
+        repository: CaptureRepository,
+        tshark: PacketAnalyzer,
+        index: PacketIndexProvider | None = None,
+    ) -> None:
         self._repository = repository
         self._tshark = tshark
+        self._index = index
 
     def filter(self, capture_id: str, filter_expression: str, limit: int = 100) -> dict[str, Any]:
+        return self._find(capture_id, filter_expression, limit)
+
+    def _find(
+        self,
+        capture_id: str,
+        filter_expression: str,
+        limit: int,
+        query: IndexQuery | None = None,
+    ) -> dict[str, Any]:
+        """Packets matching a display filter; ``query`` is its index equivalent, if it has one."""
         self._validate_limit(limit)
         normalized_filter = filter_expression.strip()
         if not normalized_filter:
             raise ValidationError("filter_expression must not be empty")
 
         capture = self._repository.get(capture_id)
-        packets, truncated = self._summaries(capture, normalized_filter, limit)
+        packets, truncated = self._summaries(capture, normalized_filter, limit, query)
         return {
             "capture_id": capture.capture_id,
             "filter_expression": normalized_filter,
@@ -62,7 +136,9 @@ class PacketService:
         if packet_number < 1:
             raise ValidationError("packet_number must be greater than zero")
         capture = self._repository.get(capture_id)
-        decoded = self._tshark.packet_json(capture, packet_number)
+        decoded = self._tshark.packet_json(
+            capture, packet_number, self_contained=self._is_self_contained(capture, packet_number)
+        )
         if decoded is None:
             return {
                 "capture_id": capture.capture_id,
@@ -102,8 +178,9 @@ class PacketService:
         if start_time > end_time:
             raise ValidationError("start_time must not be greater than end_time")
 
-        expression = f"frame.time_epoch >= {start_time:.9f} && frame.time_epoch <= {end_time:.9f}"
-        result = self.filter(capture_id, expression, limit)
+        expression = _time_range_filter(float(start_time), float(end_time))
+        query = IndexQuery("time_epoch BETWEEN ? AND ?", (start_time, end_time), ("time_epoch",))
+        result = self._find(capture_id, expression, limit, query)
         result.update({"start_time": start_time, "end_time": end_time})
         return result
 
@@ -120,7 +197,8 @@ class PacketService:
             raise ValidationError("end_frame must not be less than start_frame")
 
         expression = f"frame.number >= {start_frame} && frame.number <= {end_frame}"
-        result = self.filter(capture_id, expression, limit)
+        query = IndexQuery("number BETWEEN ? AND ?", (start_frame, end_frame))
+        result = self._find(capture_id, expression, limit, query)
         result.update({"start_frame": start_frame, "end_frame": end_frame})
         return result
 
@@ -139,17 +217,24 @@ class PacketService:
         self._validate_limit(limit)
 
         capture = self._repository.get(capture_id)
-        source = next(
-            iter(
-                self._tshark.iter_fields(
-                    capture,
-                    CORRELATION_FIELDS,
-                    f"frame.number == {packet_number}",
-                    read_count=packet_number,
-                )
-            ),
-            None,
-        )
+        source = self._indexed_correlation_row(capture, packet_number)
+        if source is None or (
+            self._correlate(source).display_filter is None
+            and not (source["wlan.ta"] or source["wlan.ra"])
+        ):
+            # No index, no such frame in it, or a wired frame that can only be
+            # matched by its Ethernet addresses, which are not indexed.
+            source = next(
+                iter(
+                    self._tshark.iter_fields(
+                        capture,
+                        CORRELATION_FIELDS,
+                        f"frame.number == {packet_number}",
+                        read_count=packet_number,
+                    )
+                ),
+                None,
+            )
         if source is None:
             return {
                 "capture_id": capture.capture_id,
@@ -159,27 +244,36 @@ class PacketService:
                 "packets": [],
             }
         timestamp = timestamp_value(source.get("frame.time_epoch"))
-        correlation_filter, method, confidence = self._correlation_filter(source)
+        correlation = self._correlate(source)
 
         clauses = [f"frame.number == {packet_number}"]
-        if correlation_filter:
-            clauses.append(f"({correlation_filter})")
+        if correlation.display_filter:
+            clauses.append(f"({correlation.display_filter})")
         expression = f"({' || '.join(clauses)})"
-        if timestamp is not None:
-            expression += (
-                f" && frame.time_epoch >= {timestamp - window_seconds:.9f}"
-                f" && frame.time_epoch <= {timestamp + window_seconds:.9f}"
+        query = correlation.query
+        if query is not None:
+            query = IndexQuery(
+                f"(number = ? OR ({query.where}))", (packet_number, *query.params), query.columns
             )
+        if timestamp is not None:
+            start, end = timestamp - window_seconds, timestamp + window_seconds
+            expression += f" && {_time_range_filter(start, end)}"
+            if query is not None:
+                query = IndexQuery(
+                    f"{query.where} AND time_epoch BETWEEN ? AND ?",
+                    (*query.params, start, end),
+                    (*query.columns, "time_epoch"),
+                )
 
-        result = self.filter(capture_id, expression, limit)
+        result = self._find(capture_id, expression, limit, query)
         result.update(
             {
                 "packet_number": packet_number,
                 "found": True,
                 "window_seconds": window_seconds,
                 "correlation": {
-                    "method": method,
-                    "confidence": confidence,
+                    "method": correlation.method,
+                    "confidence": correlation.confidence,
                     "source_timestamp": timestamp,
                 },
             }
@@ -195,7 +289,12 @@ class PacketService:
         self._validate_limit(limit)
         capture = self._repository.get(capture_id)
         normalized_filter = filter_expression.strip()
-        summaries, truncated = self._summaries(capture, normalized_filter or None, limit)
+        summaries, truncated = self._summaries(
+            capture,
+            normalized_filter or None,
+            limit,
+            None if normalized_filter else IndexQuery("1"),
+        )
 
         summaries.sort(
             key=lambda packet: (
@@ -254,19 +353,25 @@ class PacketService:
         expression = f"{field_name} == {flow_id}"
         if protocol_filter:
             expression = f"{protocol_filter} && {expression}"
-        result = self.filter(capture_id, expression, limit)
+        query = None
+        if normalized_type in ("tcp", "udp"):
+            column = f"{normalized_type}_stream"
+            query = IndexQuery(f"{column} = ?", (flow_id,), (column,))
+        result = self._find(capture_id, expression, limit, query)
         result.update({"flow_type": normalized_type, "flow_id": flow_id})
         return result
 
     def client_packets(self, capture_id: str, client_mac: str, limit: int = 1000) -> dict[str, Any]:
         normalized_mac = normalize_mac(client_mac, "client_mac")
-        result = self.filter(capture_id, f"wlan.addr == {normalized_mac}", limit)
+        query = IndexQuery(INVOLVES_MAC, (normalized_mac,), WLAN_ADDRESS_COLUMNS)
+        result = self._find(capture_id, f"wlan.addr == {normalized_mac}", limit, query)
         result["client_mac"] = normalized_mac
         return result
 
     def ap_packets(self, capture_id: str, bssid: str, limit: int = 1000) -> dict[str, Any]:
         normalized_bssid = normalize_mac(bssid, "bssid")
-        result = self.filter(capture_id, f"wlan.bssid == {normalized_bssid}", limit)
+        query = IndexQuery("bssid = ?", (normalized_bssid,), ("bssid",))
+        result = self._find(capture_id, f"wlan.bssid == {normalized_bssid}", limit, query)
         result["bssid"] = normalized_bssid
         return result
 
@@ -282,21 +387,30 @@ class PacketService:
         if not normalized_key:
             raise ValidationError("transaction_key must not be empty")
 
+        query: IndexQuery | None = None
         if normalized_type == "dns":
             identifier = self._parse_identifier(normalized_key, "DNS", 0xFFFF)
             expression = f"dns.id == 0x{identifier:x}"
+            query = IndexQuery("dns_id = ?", (identifier,), ("dns_id",))
             normalized_key = f"0x{identifier:x}"
         elif normalized_type == "dhcp":
             identifier = self._parse_identifier(normalized_key, "DHCP", 0xFFFFFFFF)
             expression = f"dhcp.id == 0x{identifier:x}"
+            query = IndexQuery("dhcp_id = ?", (identifier,), ("dhcp_id",))
             normalized_key = f"0x{identifier:x}"
         elif normalized_type == "tcp":
             identifier = self._parse_identifier(normalized_key, "TCP stream", None)
             expression = f"tcp.stream == {identifier}"
+            query = IndexQuery("tcp_stream = ?", (identifier,), ("tcp_stream",))
             normalized_key = str(identifier)
         elif normalized_type == "eapol":
             normalized_key = normalize_mac(normalized_key, "transaction_key")
             expression = f"eapol && wlan.addr == {normalized_key}"
+            query = IndexQuery(
+                f"protocols || ':' LIKE '%:eapol:%' AND {INVOLVES_MAC}",
+                (normalized_key,),
+                ("protocols", *WLAN_ADDRESS_COLUMNS),
+            )
         elif normalized_type == "arp":
             try:
                 address = ip_address(normalized_key)
@@ -313,7 +427,7 @@ class PacketService:
         else:
             raise ValidationError("transaction_type must be one of: dns, dhcp, tcp, eapol, arp")
 
-        result = self.filter(capture_id, f"({expression})", limit)
+        result = self._find(capture_id, f"({expression})", limit, query)
         result.update(
             {
                 "transaction_type": normalized_type,
@@ -323,9 +437,17 @@ class PacketService:
         return result
 
     def _summaries(
-        self, capture: CaptureInfo, display_filter: str | None, limit: int
+        self,
+        capture: CaptureInfo,
+        display_filter: str | None,
+        limit: int,
+        query: IndexQuery | None = None,
     ) -> tuple[list[dict[str, Any]], bool]:
         """Read at most ``limit`` packet summaries; stop TShark as soon as one more exists."""
+        if query is not None:
+            indexed = self._indexed_summaries(capture, query, limit)
+            if indexed is not None:
+                return indexed
         info_field = self._tshark.info_column_field()
         fields = ["frame.number", "frame.time_epoch", "frame.protocols", info_field]
         packets: list[dict[str, Any]] = []
@@ -350,26 +472,93 @@ class PacketService:
                 close()
         return packets, truncated
 
-    def _correlation_filter(self, row: dict[str, str]) -> tuple[str | None, str, str]:
+    def _query_index(
+        self, capture: CaptureInfo, sql: str, params: tuple[Any, ...], columns: tuple[str, ...]
+    ) -> list[sqlite3.Row] | None:
+        """Rows from the index, or None when TShark has to answer instead."""
+        index = self._index.peek(capture) if self._index is not None else None
+        if index is None or not index.answers_exactly(columns):
+            return None
+        try:
+            with index.connect() as db:
+                return db.execute(sql, params).fetchall()
+        except sqlite3.Error:  # for example, deleted by another process a moment ago
+            logger.warning("Index lookup failed; using TShark", exc_info=True)
+            return None
+
+    def _is_self_contained(self, capture: CaptureInfo, packet_number: int) -> bool:
+        rows = self._query_index(
+            capture,
+            "SELECT protocols, retry FROM packets WHERE number = ?",
+            (packet_number,),
+            ("protocols", "retry"),
+        )
+        # Wireshark links a retry to the original frame by number, so retries
+        # need the real numbering.
+        return (
+            bool(rows)
+            and not rows[0]["retry"]
+            and SELF_CONTAINED_LAYERS.issuperset((rows[0]["protocols"] or "unknown").split(":"))
+        )
+
+    def _indexed_summaries(
+        self, capture: CaptureInfo, query: IndexQuery, limit: int
+    ) -> tuple[list[dict[str, Any]], bool] | None:
+        rows = self._query_index(
+            capture,
+            "SELECT number, time_epoch, protocols, info FROM packets "
+            f"WHERE {query.where} ORDER BY number LIMIT ?",
+            (*query.params, limit + 1),
+            ("info", *query.columns),
+        )
+        if rows is None:
+            return None
+        packets = [
+            {
+                "frame_number": row["number"],
+                "timestamp": row["time_epoch"],
+                "protocols": [part for part in (row["protocols"] or "").split(":") if part],
+                "summary": row["info"] or "",
+            }
+            for row in rows[:limit]
+        ]
+        return packets, len(rows) > limit
+
+    def _indexed_correlation_row(
+        self, capture: CaptureInfo, packet_number: int
+    ) -> dict[str, str] | None:
+        """The source frame's correlation fields, printed the way TShark prints them."""
+        names = ", ".join(column for column, _ in CORRELATION_COLUMNS.values())
+        rows = self._query_index(
+            capture, f"SELECT {names} FROM packets WHERE number = ?", (packet_number,), ()
+        )
+        if not rows:
+            return None
+        return {
+            name: "" if rows[0][column] is None else template.format(rows[0][column])
+            for name, (column, template) in CORRELATION_COLUMNS.items()
+        }
+
+    def _correlate(self, row: dict[str, str]) -> Correlation:
         def value(name: str) -> str | None:
             text = row.get(name, "").strip()
             return text or None
 
         tcp_stream = value("tcp.stream")
         if tcp_stream and tcp_stream.isdigit():
-            return f"tcp.stream == {tcp_stream}", "tcp.stream", "exact"
+            return _stream_correlation("tcp.stream", "tcp_stream", tcp_stream)
 
         dhcp_id = value("dhcp.id")
         if dhcp_id and as_int(dhcp_id) is not None:
-            return f"dhcp.id == {dhcp_id}", "dhcp.id", "exact"
+            return _stream_correlation("dhcp.id", "dhcp_id", dhcp_id)
 
         dns_id = value("dns.id")
         if dns_id and as_int(dns_id) is not None:
-            return f"dns.id == {dns_id}", "dns.id", "exact"
+            return _stream_correlation("dns.id", "dns_id", dns_id)
 
         udp_stream = value("udp.stream")
         if udp_stream and udp_stream.isdigit():
-            return f"udp.stream == {udp_stream}", "udp.stream", "exact"
+            return _stream_correlation("udp.stream", "udp_stream", udp_stream)
 
         bssid = valid_mac(value("wlan.bssid"))
         wlan_addresses = [valid_mac(value(f"wlan.{name}")) for name in ("sa", "da", "ta", "ra")]
@@ -382,31 +571,35 @@ class PacketService:
             None,
         )
         if bssid and client:
-            return (
-                f"wlan.bssid == {bssid} && wlan.addr == {client}",
+            return Correlation(
                 "wlan.client_bssid",
                 "heuristic",
+                f"wlan.bssid == {bssid} && wlan.addr == {client}",
+                IndexQuery(f"bssid = ? AND {INVOLVES_MAC}", (bssid, client), WLAN_ADDRESS_COLUMNS),
             )
 
         for prefix in ("ip", "ipv6"):
             source = valid_ip(value(f"{prefix}.src"))
             destination = valid_ip(value(f"{prefix}.dst"))
             if source and destination:
-                return (
-                    f"{prefix}.addr == {source} && {prefix}.addr == {destination}",
+                columns = (f"{prefix}_src", f"{prefix}_dst")
+                either = f"? IN ({', '.join(columns)})"
+                return Correlation(
                     f"{prefix}.endpoints",
                     "heuristic",
+                    f"{prefix}.addr == {source} && {prefix}.addr == {destination}",
+                    IndexQuery(f"{either} AND {either}", (source, destination), columns),
                 )
 
         source_mac = valid_mac(value("eth.src"))
         destination_mac = valid_mac(value("eth.dst"))
         if source_mac and destination_mac:
-            return (
-                f"eth.addr == {source_mac} && eth.addr == {destination_mac}",
+            return Correlation(
                 "ethernet.endpoints",
                 "heuristic",
+                f"eth.addr == {source_mac} && eth.addr == {destination_mac}",
             )
-        return None, "source_frame_only", "none"
+        return Correlation("source_frame_only", "none", query=IndexQuery("0"))
 
     @staticmethod
     def _parse_identifier(value: str, label: str, maximum: int | None) -> int:
@@ -428,6 +621,27 @@ class PacketService:
     def _validate_finite_number(name: str, value: float) -> None:
         if not isinstance(value, (int, float)) or not math.isfinite(value):
             raise ValidationError(f"{name} must be a finite number")
+
+
+def _time_range_filter(start: float, end: float) -> str:
+    """An inclusive display filter for timestamps taken from tool results.
+
+    Results carry timestamps as floats, which are about 0.1 microseconds off for
+    nanosecond captures. Widening each bound by half a float step keeps the
+    frames those timestamps came from inside the range, as the index does.
+    """
+    first = Decimal(start) - Decimal(math.ulp(start)) / 2
+    last = Decimal(end) + Decimal(math.ulp(end)) / 2
+    return f"frame.time_epoch >= {first:.9f} && frame.time_epoch <= {last:.9f}"
+
+
+def _stream_correlation(field: str, column: str, value: str) -> Correlation:
+    return Correlation(
+        field,
+        "exact",
+        f"{field} == {value}",
+        IndexQuery(f"{column} = ?", (as_int(value),), (column,)),
+    )
 
 
 def normalize_mac(value: str, field_name: str) -> str:

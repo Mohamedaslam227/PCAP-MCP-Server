@@ -22,7 +22,7 @@ server exits.
 from __future__ import annotations
 
 import atexit
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -42,9 +42,9 @@ from uuid import uuid4
 from pcapiq.adapters.tshark import TsharkClient
 from pcapiq.schemas.models import CaptureInfo
 
-from .fields import INDEX_FIELDS
+from .fields import INDEX_FIELDS, LOOKUP_COLUMNS
 
-INDEX_VERSION = 2
+INDEX_VERSION = 6
 BATCH_SIZE = 5000
 INDEXED_COLUMNS = ("bssid", "ta", "ra", "subtype", "time_epoch")
 PURGE_INTERVAL_SECONDS = 3600.0
@@ -60,6 +60,7 @@ class CaptureIndex:
     columns_present: frozenset[str]
     built_at: str
     build_seconds: float | None = None
+    multi_valued: frozenset[str] = frozenset()
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -74,6 +75,14 @@ class CaptureIndex:
     def has(self, column: str) -> bool:
         """True when the installed TShark could extract this column."""
         return column in self.columns_present
+
+    def answers_exactly(self, columns: Iterable[str]) -> bool:
+        """True when matching on these columns finds the same packets as TShark.
+
+        False if the installed TShark could not extract one of them, or if some
+        packet held several different values and the index kept only the first.
+        """
+        return all(self.has(column) and column not in self.multi_valued for column in columns)
 
 
 def cache_usage(cache_dir: Path) -> tuple[int, int]:
@@ -163,6 +172,17 @@ class SqliteIndexStore:
                 return existing
             return self._build(capture, path)
 
+    def peek(self, capture: CaptureInfo) -> CaptureIndex | None:
+        """Return the index only if it is ready now; never build it or wait for a build."""
+        path = self._path_for(capture)
+        lock = self._lock_for(path.name)
+        if not lock.acquire(blocking=False):
+            return None
+        try:
+            return self._open_existing(path)
+        finally:
+            lock.release()
+
     def discard(self, capture: CaptureInfo) -> bool:
         """Delete the index for this capture, if one exists. True when deleted."""
         path = self._path_for(capture)
@@ -228,6 +248,7 @@ class SqliteIndexStore:
                 packet_count=int(meta["packet_count"]),
                 columns_present=frozenset(json.loads(meta["columns_present"])),
                 built_at=meta["built_at"],
+                multi_valued=frozenset(json.loads(meta["multi_valued"])),
             )
         except (sqlite3.Error, KeyError, ValueError, OSError):
             logger.warning("Discarding unreadable capture index %s", path, exc_info=True)
@@ -256,11 +277,25 @@ class SqliteIndexStore:
             )
             batch: list[tuple[object, ...]] = []
             packet_count = 0
+            single_valued = {
+                field.column: name for field, name in extracted if field.column in LOOKUP_COLUMNS
+            }
+            multi_valued: set[str] = set()
             for row in self._tshark.iter_fields(
                 capture,
                 [name for _, name in extracted],
                 all_occurrences=True,
             ):
+                if not row["frame.number"].isdigit():
+                    continue  # not a packet row; a NULL key would invent a frame number
+                repeated = [
+                    column
+                    for column, name in single_valued.items()
+                    if "," in row[name] and len(set(row[name].split(","))) > 1
+                ]
+                for column in repeated:
+                    multi_valued.add(column)
+                    del single_valued[column]
                 batch.append(tuple(field.convert(row[name]) for field, name in extracted))
                 packet_count += 1
                 if len(batch) >= BATCH_SIZE:
@@ -279,6 +314,7 @@ class SqliteIndexStore:
                     ("index_version", str(INDEX_VERSION)),
                     ("packet_count", str(packet_count)),
                     ("columns_present", json.dumps(columns_present)),
+                    ("multi_valued", json.dumps(sorted(multi_valued))),
                     ("built_at", built_at),
                     ("tshark_version", self._tshark.version()),
                     ("source_file", capture.file_path.name),
@@ -301,6 +337,7 @@ class SqliteIndexStore:
             columns_present=frozenset(columns_present),
             built_at=built_at,
             build_seconds=round(elapsed, 3),
+            multi_valued=frozenset(multi_valued),
         )
 
     def _enforce_cache_limit(self, keep: Path) -> None:
