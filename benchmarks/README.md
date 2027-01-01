@@ -17,7 +17,7 @@ needs TShark, and downloads ten small captures from Wireshark's repository
 
 - It found all 30 problems planted in five captures, with no false alarms.
 - All 60 facts checked in Wireshark's own test captures were correct with TShark 4.6.8.
-  With TShark 4.4, PcapIQ 0.3.0 wrongly reports the original WPA as WEP.
+  With TShark 4.4, PcapIQ 0.3.0 wrongly reports the original WPA as WEP. Fixed in 0.3.1.
 - Every finding's display filter matched exactly the frames it claimed (51 of 51).
 - After the index is built, answers on a 75,000-frame capture took 0.01 to 1.8 s.
   One TShark pass per question took 2.3 to 7.5 s.
