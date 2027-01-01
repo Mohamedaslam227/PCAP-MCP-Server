@@ -17,6 +17,14 @@ parameters may still change, and every change is recorded here.
 - `get_wifi_clients` is much faster on captures with many clients: it reads
   the index a fixed number of times instead of several times per client.
   Results are unchanged.
+- Frame range, time range, client, AP, TCP/UDP flow, DNS/DHCP/TCP/EAPOL
+  transaction, related-packet, and unfiltered timeline lookups are answered
+  from the capture index once it exists, in milliseconds instead of a full
+  TShark pass.
+
+### Fixed
+- Time ranges no longer drop a packet captured at exactly the start or end
+  time.
 
 ## [0.2.0] - 2026-12-20
 

@@ -10,6 +10,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import time
 import unittest
+from unittest.mock import patch
 
 from pcapiq.adapters.file_handlers.capture_repository import InMemoryCaptureRepository
 from pcapiq.adapters.file_handlers.file_system import CaptureFileSystem
@@ -190,6 +191,44 @@ class WifiFixtureTests(unittest.TestCase):
         self.assertEqual(len(stored), 362)
         self.assertEqual(stored, expected)
         self.assertEqual(airtime, 362)
+
+    def test_indexed_lookups_match_tshark(self) -> None:
+        self.wifi._index.get(self.capture_info)
+        indexed = PacketService(self.wifi._repository, self.tshark, self.wifi._index)
+        start = 1734500000.084  # exactly frame 12's timestamp: ranges are inclusive
+        lookups = {
+            "frames": lambda s: s.between_frames("office", 300, 340, 20),
+            "time": lambda s: s.by_time_range("office", start, start + 0.01),
+            "client": lambda s: s.client_packets("office", "aa:aa:aa:00:00:02", 50),
+            "ap": lambda s: s.ap_packets("office", "00:11:22:33:44:02"),
+            "flow": lambda s: s.flow("office", "udp", 0),
+            "eapol": lambda s: s.transaction("office", "eapol", "aa:aa:aa:00:00:03"),
+            "timeline": lambda s: s.timeline("office", "", 30),
+            "related, Wi-Fi": lambda s: s.related("office", 12, 5, 50),
+            "related, UDP": lambda s: s.related("office", 200, 5, 50),
+            "related, beacon": lambda s: s.related("office", 1, 5, 50),
+            "no match": lambda s: s.client_packets("office", "11:11:11:11:11:11"),
+            "no such frame": lambda s: s.related("office", 99999),
+        }
+        for name, lookup in lookups.items():
+            with self.subTest(name):
+                expected = lookup(self.packets)  # no index: always TShark
+                with patch.object(
+                    TsharkClient, "iter_fields", side_effect=AssertionError("TShark was used")
+                ) as tshark:
+                    if name == "no such frame":
+                        tshark.side_effect = lambda *_, **__: iter(())
+                    self.assertEqual(lookup(indexed), expected)
+        self.assertEqual(
+            indexed.by_time_range("office", start, start)["packets"][0]["frame_number"], 12
+        )
+
+    def test_lookups_use_tshark_until_the_index_exists(self) -> None:
+        with TemporaryDirectory() as directory:
+            store = SqliteIndexStore(self.tshark, Path(directory), 1 << 30, DAY)
+            packets = PacketService(self.wifi._repository, self.tshark, store)
+            self.assertEqual(packets.between_frames("office", 1, 5)["packet_count"], 5)
+            self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_index_is_reused(self) -> None:
         self.analysis.overview("office")

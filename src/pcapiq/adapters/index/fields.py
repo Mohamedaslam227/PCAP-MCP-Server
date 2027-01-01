@@ -53,6 +53,11 @@ def to_text(raw: str) -> str | None:
     return value or None
 
 
+def to_raw(raw: str) -> str | None:
+    """Text kept exactly as TShark printed it."""
+    return raw or None
+
+
 def to_mac(raw: str) -> str | None:
     value = _first(raw).lower().replace("-", ":")
     return value if _MAC.fullmatch(value) else None
@@ -177,7 +182,17 @@ INDEX_FIELDS: tuple[IndexField, ...] = (
     IndexField("arp.opcode", "arp_opcode", "INTEGER", to_int),
     # Wireshark's Info column. Keep this last: it is free text, and the last
     # column of a row may safely contain the separator.
-    IndexField("_ws.col.info", "info", "TEXT", to_text, fallbacks=("_ws.col.Info",)),
+    IndexField("_ws.col.info", "info", "TEXT", to_raw, fallbacks=("_ws.col.Info",)),
+)
+
+# Columns packet lookups match on. The index keeps one value per packet, so the
+# build records which of these held several different values in some packet.
+LOOKUP_COLUMNS = frozenset(
+    {
+        *("ta", "ra", "sa", "da", "bssid"),
+        *("ip_src", "ip_dst", "ipv6_src", "ipv6_dst"),
+        *("tcp_stream", "udp_stream", "dns_id", "dhcp_id"),
+    }
 )
 
 INDEX_COLUMNS = tuple(field.column for field in INDEX_FIELDS)

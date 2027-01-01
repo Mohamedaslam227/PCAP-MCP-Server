@@ -48,7 +48,7 @@ def container() -> Container:
         settings=settings,
         thresholds=thresholds,
         capture=CaptureService(repository, file_system, index),
-        packet=PacketService(repository, tshark),
+        packet=PacketService(repository, tshark, index),
         analysis=AnalysisService(repository, tshark, index),
         export=ExportService(repository, file_system, tshark),
         wifi=WifiService(repository, index, thresholds),

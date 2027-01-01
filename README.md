@@ -83,8 +83,10 @@ then find clients with weak signal, high retries, or failed handshakes.
 
 The assistant calls `load_capture` first. The capture ID defaults to the file
 name. The first analysis builds an index of the capture with one TShark pass
-(a few seconds for about 70 MB); later questions about the same capture are
-answered in milliseconds.
+(often 10 to 30 seconds for a few hundred thousand packets). Later questions
+about networks, clients, frame or time ranges, streams, and related packets are
+answered from that index, usually in well under a second. Display filters you
+write yourself still read the whole capture.
 
 ## Tools
 

@@ -1,6 +1,6 @@
 """External capability contracts required by application services."""
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import AbstractContextManager
 from pathlib import Path
 import sqlite3
@@ -51,8 +51,12 @@ class PacketIndex(Protocol):
 
     def has(self, column: str) -> bool: ...
 
+    def answers_exactly(self, columns: Iterable[str]) -> bool: ...
+
 
 class PacketIndexProvider(Protocol):
     def get(self, capture: CaptureInfo) -> PacketIndex: ...
+
+    def peek(self, capture: CaptureInfo) -> PacketIndex | None: ...
 
     def discard(self, capture: CaptureInfo) -> bool: ...
