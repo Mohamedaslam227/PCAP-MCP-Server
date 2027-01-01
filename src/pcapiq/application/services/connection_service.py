@@ -355,13 +355,13 @@ def _starts_attempt(mac: str, current: Attempt, step: str, row: sqlite3.Row) -> 
 def advertised_security(db: sqlite3.Connection, bssid: str | None) -> Security:
     """(needs a key handshake, AKM suites, SSID) as advertised by the AP; None when unknown."""
     rows = db.execute(
-        "SELECT privacy, rsn_akms, wpa_akms, ssid FROM packets WHERE bssid = ? AND subtype IN (?, ?)",
+        "SELECT privacy, rsn_akms, wpa_version, ssid FROM packets WHERE bssid = ? AND subtype IN (?, ?)",
         (bssid, SUBTYPE_BEACON, SUBTYPE_PROBE_RESPONSE),
     ).fetchall()
     if not rows:
         return None, set(), None
     akms = set().union(*(int_set(row["rsn_akms"]) for row in rows))
-    keyed = bool(akms) or any(row["wpa_akms"] for row in rows)
+    keyed = bool(akms) or any(row["wpa_version"] for row in rows)
     return keyed, akms, next((row["ssid"] for row in rows if row["ssid"]), None)
 
 

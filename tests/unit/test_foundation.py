@@ -171,11 +171,11 @@ class FieldConversionTests(unittest.TestCase):
         self.assertEqual(to_int_list("2,8,2"), "2,8")
 
     def test_security_and_band(self) -> None:
-        self.assertEqual(security_label(True, {2, 8}, set()), "WPA2/WPA3-Personal (transition)")
-        self.assertEqual(security_label(True, {8}, set()), "WPA3-Personal (SAE)")
-        self.assertEqual(security_label(True, set(), {2}), "WPA (legacy)")
-        self.assertEqual(security_label(True, set(), set()), "WEP")
-        self.assertEqual(security_label(False, set(), set()), "Open")
+        self.assertEqual(security_label(True, {2, 8}, False), "WPA2/WPA3-Personal (transition)")
+        self.assertEqual(security_label(True, {8}, False), "WPA3-Personal (SAE)")
+        self.assertEqual(security_label(True, set(), True), "WPA (legacy)")
+        self.assertEqual(security_label(True, set(), False), "WEP")
+        self.assertEqual(security_label(False, set(), False), "Open")
         self.assertEqual(band_for(5955), "6 GHz")
 
 
