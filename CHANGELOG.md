@@ -4,6 +4,13 @@ All notable changes are listed here. The project follows
 [Semantic Versioning](https://semver.org/). Until 1.0, tool names and
 parameters may still change, and every change is recorded here.
 
+## [Unreleased]
+
+### Changed
+- `get_wifi_clients` is much faster on captures with many clients: it reads
+  the index a fixed number of times instead of several times per client.
+  Results are unchanged.
+
 ## [0.2.0] - 2026-12-20
 
 First release published to PyPI and the MCP Registry.

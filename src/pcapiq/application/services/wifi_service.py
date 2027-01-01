@@ -8,7 +8,7 @@ can be checked in Wireshark.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 import sqlite3
 from typing import Any
@@ -120,11 +120,25 @@ def _evidence(
     rows = db.execute(
         f"SELECT number FROM packets WHERE {where} ORDER BY number", params
     ).fetchall()
+    return _evidence_from(display_filter, rows)
+
+
+def _evidence_from(display_filter: str, rows: Sequence[sqlite3.Row]) -> Evidence:
+    """Evidence from rows already read, in frame order, with ``number`` first."""
     return Evidence(
         display_filter=display_filter,
         frame_count=len(rows),
         example_frames=tuple(row[0] for row in rows[:MAX_EXAMPLE_FRAMES]),
     )
+
+
+@dataclass
+class _ClientEvents:
+    """Connection frames that involve one client, in frame order."""
+
+    handshake: list[sqlite3.Row] = field(default_factory=list)
+    disconnects: list[sqlite3.Row] = field(default_factory=list)
+    failures: list[sqlite3.Row] = field(default_factory=list)
 
 
 @dataclass
@@ -370,6 +384,8 @@ class WifiService:
             ssid_by_bssid = self._ssid_by_bssid(db)
             candidates = self._client_rows(db, bssids)
             associations = self._associations(db, candidates)
+            received = self._received_counts(db)
+            events = self._client_events(db, candidates)
 
             entries = []
             for mac, row in candidates.items():
@@ -384,7 +400,14 @@ class WifiService:
             findings: list[Finding] = []
             for mac, row, associated in entries[:limit]:
                 client, client_findings = self._describe_client(
-                    db, mac, row, associated, ssid_by_bssid.get(associated or ""), thresholds
+                    db,
+                    mac,
+                    row,
+                    associated,
+                    ssid_by_bssid.get(associated or ""),
+                    received.get(mac, 0),
+                    events.get(mac) or _ClientEvents(),
+                    thresholds,
                 )
                 clients.append(client)
                 findings.extend(client_findings)
@@ -439,6 +462,44 @@ class WifiService:
                 counts.setdefault(mac, Counter())[bssid] += frames
         return {mac: counter.most_common(1)[0][0] for mac, counter in counts.items()}
 
+    @staticmethod
+    def _received_counts(db: sqlite3.Connection) -> dict[str, int]:
+        return dict(
+            db.execute(
+                "SELECT ra, COUNT(*) FROM packets WHERE ra IS NOT NULL GROUP BY ra"
+            ).fetchall()
+        )
+
+    @staticmethod
+    def _client_events(
+        db: sqlite3.Connection, candidates: Mapping[str, sqlite3.Row]
+    ) -> dict[str, _ClientEvents]:
+        """Read every connection frame once and group it by the clients involved.
+
+        Querying per client would scan the whole index for each one.
+        """
+        disconnect_types = (SUBTYPE_DEAUTH, SUBTYPE_DISASSOC)
+        response_types = (SUBTYPE_AUTH, SUBTYPE_ASSOC_RESPONSE, SUBTYPE_REASSOC_RESPONSE)
+        events: dict[str, _ClientEvents] = {}
+        rows = db.execute(
+            "SELECT number, subtype, reason_code, status_code, eapol_msg, ta, ra, sa, da "
+            "FROM packets WHERE eapol_msg IS NOT NULL OR subtype IN (?, ?) "
+            "OR (subtype IN (?, ?, ?) AND status_code != 0) ORDER BY number",
+            (*disconnect_types, *response_types),
+        )
+        for row in rows:
+            for mac in {row["ta"], row["ra"], row["sa"], row["da"]}:
+                if mac not in candidates:
+                    continue
+                client = events.setdefault(mac, _ClientEvents())
+                if row["eapol_msg"] is not None:
+                    client.handshake.append(row)
+                if row["subtype"] in disconnect_types:
+                    client.disconnects.append(row)
+                elif row["subtype"] in response_types and row["status_code"]:
+                    client.failures.append(row)
+        return events
+
     def _describe_client(
         self,
         db: sqlite3.Connection,
@@ -446,30 +507,11 @@ class WifiService:
         row: sqlite3.Row,
         associated: str | None,
         ssid: str | None,
+        rx_frames: int,
+        events: _ClientEvents,
         thresholds: Mapping[str, float],
     ) -> tuple[dict[str, Any], list[Finding]]:
-        involves = "(ta = ? OR ra = ? OR sa = ? OR da = ?)"
-        mac4 = (mac, mac, mac, mac)
-        rx_frames = db.execute("SELECT COUNT(*) FROM packets WHERE ra = ?", (mac,)).fetchone()[0]
-        handshake = sorted(
-            {
-                value
-                for (value,) in db.execute(
-                    f"SELECT DISTINCT eapol_msg FROM packets WHERE eapol_msg IS NOT NULL AND {involves}",
-                    mac4,
-                )
-            }
-        )
-        deauths = db.execute(
-            f"SELECT number, subtype, reason_code, ta FROM packets WHERE subtype IN (?, ?) AND {involves} "
-            "ORDER BY number",
-            (SUBTYPE_DEAUTH, SUBTYPE_DISASSOC, *mac4),
-        ).fetchall()
-        failed_status = db.execute(
-            f"SELECT number, subtype, status_code FROM packets WHERE subtype IN (?, ?, ?) "
-            f"AND status_code IS NOT NULL AND status_code != 0 AND {involves} ORDER BY number",
-            (SUBTYPE_AUTH, SUBTYPE_ASSOC_RESPONSE, SUBTYPE_REASSOC_RESPONSE, *mac4),
-        ).fetchall()
+        handshake = sorted({item["eapol_msg"] for item in events.handshake})
 
         data_frames = row["data_frames"] or 0
         retry_rate = round(row["data_retries"] / data_frames, 4) if data_frames else None
@@ -484,7 +526,7 @@ class WifiService:
                 "reason_code": item["reason_code"],
                 "reason": REASON_CODES.get(item["reason_code"] or -1),
             }
-            for item in deauths
+            for item in events.disconnects
         ]
         client = {
             "mac": mac,
@@ -556,7 +598,7 @@ class WifiService:
             )
 
         if handshake and 4 not in handshake:
-            timeout = any(item["reason_code"] == 15 for item in deauths)
+            timeout = any(item["reason_code"] == 15 for item in events.disconnects)
             findings.append(
                 Finding(
                     id="SEC-HANDSHAKE-INCOMPLETE",
@@ -575,11 +617,8 @@ class WifiService:
                     ),
                     confidence="high" if timeout else "heuristic",
                     metrics={"messages_seen": handshake},
-                    evidence=_evidence(
-                        db,
-                        f"wlan_rsna_eapol.keydes.msgnr && wlan.addr == {mac}",
-                        f"eapol_msg IS NOT NULL AND {involves}",
-                        mac4,
+                    evidence=_evidence_from(
+                        f"wlan_rsna_eapol.keydes.msgnr && wlan.addr == {mac}", events.handshake
                     ),
                 )
             )
@@ -605,16 +644,14 @@ class WifiService:
                     ),
                     confidence="exact",
                     metrics={"reason_codes": reasons},
-                    evidence=_evidence(
-                        db,
+                    evidence=_evidence_from(
                         f"(wlan.fc.type_subtype == 0x000c || wlan.fc.type_subtype == 0x000a) && wlan.addr == {mac}",
-                        f"subtype IN ({SUBTYPE_DEAUTH}, {SUBTYPE_DISASSOC}) AND {involves}",
-                        mac4,
+                        events.disconnects,
                     ),
                 )
             )
 
-        if failed_status:
+        if events.failures:
             findings.append(
                 Finding(
                     id="CONN-AUTH-ASSOC-FAILURE",
@@ -622,21 +659,18 @@ class WifiService:
                     category="connectivity",
                     subject=mac,
                     title=(
-                        f"Client {mac} received {len(failed_status)} failed authentication/association "
+                        f"Client {mac} received {len(events.failures)} failed authentication/association "
                         f"response(s); status code(s) "
                         + ", ".join(
                             str(code)
-                            for code in sorted({item["status_code"] for item in failed_status})
+                            for code in sorted({item["status_code"] for item in events.failures})
                         )
                     ),
                     confidence="exact",
-                    evidence=_evidence(
-                        db,
+                    evidence=_evidence_from(
                         "(wlan.fc.type_subtype == 0x000b || wlan.fc.type_subtype == 0x0001 || "
                         f"wlan.fc.type_subtype == 0x0003) && wlan.fixed.status_code != 0 && wlan.addr == {mac}",
-                        f"subtype IN ({SUBTYPE_AUTH}, {SUBTYPE_ASSOC_RESPONSE}, {SUBTYPE_REASSOC_RESPONSE}) "
-                        f"AND status_code IS NOT NULL AND status_code != 0 AND {involves}",
-                        mac4,
+                        events.failures,
                     ),
                 )
             )
