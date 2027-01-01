@@ -1,0 +1,201 @@
+{
+  "environment": {
+    "system": "Windows 11",
+    "processor_count": 12,
+    "python": "3.13.15",
+    "tshark": "TShark (Wireshark) 4.6.8"
+  },
+  "synthetic": [
+    {
+      "capture": "wifi_connections.pcap",
+      "problems": 10,
+      "found": 10,
+      "missed": [],
+      "false_alarms": [],
+      "evidence_exact": 12,
+      "evidence_total": 12
+    },
+    {
+      "capture": "wifi_airtime.pcap",
+      "problems": 6,
+      "found": 6,
+      "missed": [],
+      "false_alarms": [],
+      "evidence_exact": 7,
+      "evidence_total": 7
+    },
+    {
+      "capture": "wifi_roaming.pcap",
+      "problems": 3,
+      "found": 3,
+      "missed": [],
+      "false_alarms": [],
+      "evidence_exact": 6,
+      "evidence_total": 6
+    },
+    {
+      "capture": "wifi_security.pcap",
+      "problems": 4,
+      "found": 4,
+      "missed": [],
+      "false_alarms": [],
+      "evidence_exact": 6,
+      "evidence_total": 6
+    },
+    {
+      "capture": "wifi_office.pcap",
+      "problems": 7,
+      "found": 7,
+      "missed": [],
+      "false_alarms": [],
+      "evidence_exact": 12,
+      "evidence_total": 12
+    }
+  ],
+  "public": [
+    {
+      "capture": "owe.pcapng",
+      "checks": 6,
+      "correct": 6,
+      "wrong": [],
+      "evidence_exact": 0,
+      "evidence_total": 0
+    },
+    {
+      "capture": "wpa-Induction.pcap",
+      "checks": 6,
+      "correct": 6,
+      "wrong": [],
+      "evidence_exact": 2,
+      "evidence_total": 2
+    },
+    {
+      "capture": "wpa-eap-tls.pcap",
+      "checks": 6,
+      "correct": 6,
+      "wrong": [],
+      "evidence_exact": 0,
+      "evidence_total": 0
+    },
+    {
+      "capture": "wpa1-gtk-rekey.pcapng",
+      "checks": 6,
+      "correct": 6,
+      "wrong": [],
+      "evidence_exact": 0,
+      "evidence_total": 0
+    },
+    {
+      "capture": "wpa2-ft-eap.pcapng",
+      "checks": 6,
+      "correct": 6,
+      "wrong": [],
+      "evidence_exact": 1,
+      "evidence_total": 1
+    },
+    {
+      "capture": "wpa2-ft-psk.pcapng",
+      "checks": 6,
+      "correct": 6,
+      "wrong": [],
+      "evidence_exact": 1,
+      "evidence_total": 1
+    },
+    {
+      "capture": "wpa2-psk-mfp.pcapng",
+      "checks": 6,
+      "correct": 6,
+      "wrong": [],
+      "evidence_exact": 0,
+      "evidence_total": 0
+    },
+    {
+      "capture": "wpa3-sae.pcapng",
+      "checks": 6,
+      "correct": 6,
+      "wrong": [],
+      "evidence_exact": 1,
+      "evidence_total": 1
+    },
+    {
+      "capture": "wpa3-suiteb-192.pcapng",
+      "checks": 6,
+      "correct": 6,
+      "wrong": [],
+      "evidence_exact": 1,
+      "evidence_total": 1
+    },
+    {
+      "capture": "wpa_ptk_extended_key_id.pcap",
+      "checks": 6,
+      "correct": 6,
+      "wrong": [],
+      "evidence_exact": 2,
+      "evidence_total": 2
+    }
+  ],
+  "speed": {
+    "frames": 75296,
+    "capture_megabytes": 17.6,
+    "index_seconds": 7.0,
+    "repeats": 3,
+    "questions": [
+      {
+        "question": "What is wrong with the Wi-Fi?",
+        "tool": "diagnose_capture",
+        "pcapiq_seconds": 1.83,
+        "tshark_seconds": 2.937,
+        "pcapiq_bytes": 5820,
+        "tshark_bytes": 3640705
+      },
+      {
+        "question": "Which networks are there, and how secure are they?",
+        "tool": "get_wifi_networks",
+        "pcapiq_seconds": 0.429,
+        "tshark_seconds": 3.131,
+        "pcapiq_bytes": 4687,
+        "tshark_bytes": 3043015
+      },
+      {
+        "question": "Why can't this client connect?",
+        "tool": "diagnose_client_connection",
+        "pcapiq_seconds": 0.199,
+        "tshark_seconds": 4.29,
+        "pcapiq_bytes": 3603,
+        "tshark_bytes": 2358
+      },
+      {
+        "question": "Who uses the airtime?",
+        "tool": "analyze_channel_airtime",
+        "pcapiq_seconds": 0.416,
+        "tshark_seconds": 7.45,
+        "pcapiq_bytes": 4730,
+        "tshark_bytes": 10063998
+      },
+      {
+        "question": "Show 20 packets near the end",
+        "tool": "get_packets_between_frames",
+        "pcapiq_seconds": 0.014,
+        "tshark_seconds": 2.902,
+        "pcapiq_bytes": 3272,
+        "tshark_bytes": 2299
+      },
+      {
+        "question": "Show one second from the middle",
+        "tool": "get_packets_by_time_range",
+        "pcapiq_seconds": 0.017,
+        "tshark_seconds": 2.536,
+        "pcapiq_bytes": 39191,
+        "tshark_bytes": 31670
+      },
+      {
+        "question": "Show one client's packets",
+        "tool": "get_client_packets",
+        "pcapiq_seconds": 0.077,
+        "tshark_seconds": 2.33,
+        "pcapiq_bytes": 3589,
+        "tshark_bytes": 3048
+      }
+    ]
+  }
+}

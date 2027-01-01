@@ -144,6 +144,17 @@ flagged as an error to the client.
 suite checks this with real TShark. The thresholds each result used are
 returned in `thresholds_used`.
 
+## Benchmarks
+
+On captures with known problems PcapIQ 0.3.0 found all 30, with no false alarms,
+and every finding's display filter matched exactly the frames it claimed. On a
+75,000-frame capture, answers took 0.01 to 1.8 s once the index was built (about
+10 s, once per capture). "What is wrong?" is answered in 5.8 kB instead of 3.6 MB
+of TShark output.
+
+[Method, limits, and a comparison with other servers](https://github.com/Mohamedaslam227/PCAP-MCP-Server/blob/main/benchmarks/README.md),
+with a script to repeat it.
+
 ## Configuration
 
 | Environment variable | Default | Purpose |
@@ -234,7 +245,8 @@ git clone https://github.com/Mohamedaslam227/PCAP-MCP-Server
 cd PCAP-MCP-Server
 uv venv && uv pip install -e ".[dev]"
 uv run pytest            # unit, TShark integration, and MCP protocol tests
-uv run ruff check src tests scripts
+uv run ruff check src tests scripts benchmarks
+uv run python benchmarks/run.py --only accuracy
 ```
 
 The repository's `.vscode/mcp.json` runs the working copy with every
@@ -247,7 +259,7 @@ with `python scripts/make_wifi_fixtures.py`. Manual testing steps are in
 
 1. Update the version in `pyproject.toml` and in both places in
    `server.json`, then add a `CHANGELOG.md` section.
-2. Run `python scripts/check_release.py`.
+2. Run `python scripts/check_release.py` and `python benchmarks/run.py`.
 3. Tag and push: `git tag v0.3.0 && git push origin v0.3.0`.
 
 The release workflow builds the package and publishes it to PyPI (trusted

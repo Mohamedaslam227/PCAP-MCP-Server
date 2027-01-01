@@ -31,6 +31,8 @@ busy channels, slow roams, and attacks, or all of them in one call.
 - `get_wifi_networks` reports management frame protection (802.11w),
   802.11r fast roaming support, and the station count and channel utilization
   the AP advertises (BSS Load element).
+- `benchmarks/`: a script that measures accuracy, speed, and answer size through
+  MCP, with the results and a comparison with other servers.
 - The capture index stores each packet's Info summary, airtime, EAP, and
   roaming fields. Existing indexes are rebuilt once.
 
