@@ -1,0 +1,532 @@
+{
+  "problems": {
+    "wifi": 30,
+    "ip": 27,
+    "public": 12,
+    "live": 3
+  },
+  "servers": {
+    "pcapiq": {
+      "calls": 290,
+      "errors": 0,
+      "wifi": {
+        "diagnosed": 30,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 0
+      },
+      "ip": {
+        "diagnosed": 0,
+        "listed": 10,
+        "mentioned": 10,
+        "missed": 7
+      },
+      "public": {
+        "diagnosed": 10,
+        "listed": 1,
+        "mentioned": 0,
+        "missed": 1
+      },
+      "live": {
+        "diagnosed": 0,
+        "listed": 1,
+        "mentioned": 2,
+        "missed": 0
+      },
+      "median_bytes": 24667
+    },
+    "wireshark-mcp": {
+      "calls": 1537,
+      "errors": 58,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 8,
+        "missed": 22
+      },
+      "ip": {
+        "diagnosed": 8,
+        "listed": 7,
+        "mentioned": 4,
+        "missed": 8
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 1,
+        "mentioned": 0,
+        "missed": 11
+      },
+      "live": {
+        "diagnosed": 0,
+        "listed": 1,
+        "mentioned": 2,
+        "missed": 0
+      },
+      "median_bytes": 37203
+    },
+    "wiremcp": {
+      "calls": 58,
+      "errors": 1,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 30
+      },
+      "ip": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 27
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 12
+      },
+      "live": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 3
+      },
+      "median_bytes": 11420
+    },
+    "sharkmcp": {
+      "calls": 1160,
+      "errors": 116,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 2,
+        "mentioned": 2,
+        "missed": 26
+      },
+      "ip": {
+        "diagnosed": 5,
+        "listed": 9,
+        "mentioned": 4,
+        "missed": 9
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 2,
+        "mentioned": 0,
+        "missed": 10
+      },
+      "live": {
+        "diagnosed": 0,
+        "listed": 1,
+        "mentioned": 1,
+        "missed": 1
+      },
+      "median_bytes": 113372
+    },
+    "jayimu-wireshark": {
+      "calls": 174,
+      "errors": 0,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 6,
+        "missed": 24
+      },
+      "ip": {
+        "diagnosed": 3,
+        "listed": 5,
+        "mentioned": 2,
+        "missed": 17
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 2,
+        "mentioned": 0,
+        "missed": 10
+      },
+      "live": {
+        "diagnosed": 0,
+        "listed": 1,
+        "mentioned": 0,
+        "missed": 2
+      },
+      "median_bytes": 1196909
+    },
+    "mcp-wireshark": {
+      "calls": 261,
+      "errors": 0,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 3,
+        "missed": 27
+      },
+      "ip": {
+        "diagnosed": 4,
+        "listed": 2,
+        "mentioned": 3,
+        "missed": 18
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 2,
+        "mentioned": 0,
+        "missed": 10
+      },
+      "live": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 3
+      },
+      "median_bytes": 49252
+    },
+    "mcpcap": {
+      "calls": 232,
+      "errors": 0,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 30
+      },
+      "ip": {
+        "diagnosed": 9,
+        "listed": 0,
+        "mentioned": 1,
+        "missed": 17
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 12
+      },
+      "live": {
+        "diagnosed": 1,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 2
+      },
+      "median_bytes": 2742
+    },
+    "sharkmcp-ts": {
+      "calls": 29,
+      "errors": 0,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 5,
+        "mentioned": 0,
+        "missed": 25
+      },
+      "ip": {
+        "diagnosed": 0,
+        "listed": 16,
+        "mentioned": 2,
+        "missed": 9
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 2,
+        "mentioned": 0,
+        "missed": 10
+      },
+      "live": {
+        "diagnosed": 0,
+        "listed": 2,
+        "mentioned": 1,
+        "missed": 0
+      },
+      "median_bytes": 8618
+    },
+    "agupta-wireshark": {
+      "calls": 290,
+      "errors": 4,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 5,
+        "missed": 25
+      },
+      "ip": {
+        "diagnosed": 6,
+        "listed": 0,
+        "mentioned": 3,
+        "missed": 18
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 12
+      },
+      "live": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 3
+      },
+      "median_bytes": 6159
+    },
+    "awslabs-pcap-analyzer": {
+      "calls": 1073,
+      "errors": 58,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 3,
+        "missed": 27
+      },
+      "ip": {
+        "diagnosed": 10,
+        "listed": 0,
+        "mentioned": 6,
+        "missed": 11
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 12
+      },
+      "live": {
+        "diagnosed": 1,
+        "listed": 0,
+        "mentioned": 1,
+        "missed": 1
+      },
+      "median_bytes": 16346
+    },
+    "mixelpixx-wireshark": {
+      "calls": 145,
+      "errors": 0,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 3,
+        "missed": 27
+      },
+      "ip": {
+        "diagnosed": 0,
+        "listed": 4,
+        "mentioned": 3,
+        "missed": 20
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 2,
+        "mentioned": 0,
+        "missed": 10
+      },
+      "live": {
+        "diagnosed": 0,
+        "listed": 1,
+        "mentioned": 1,
+        "missed": 1
+      },
+      "median_bytes": 599660
+    },
+    "joas-wireshark": {
+      "calls": 232,
+      "errors": 0,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 5,
+        "mentioned": 5,
+        "missed": 20
+      },
+      "ip": {
+        "diagnosed": 5,
+        "listed": 12,
+        "mentioned": 3,
+        "missed": 7
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 11,
+        "mentioned": 0,
+        "missed": 1
+      },
+      "live": {
+        "diagnosed": 0,
+        "listed": 2,
+        "mentioned": 1,
+        "missed": 0
+      },
+      "median_bytes": 66743
+    },
+    "tshark-mcp": {
+      "calls": 696,
+      "errors": 29,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 6,
+        "missed": 24
+      },
+      "ip": {
+        "diagnosed": 20,
+        "listed": 0,
+        "mentioned": 3,
+        "missed": 4
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 12
+      },
+      "live": {
+        "diagnosed": 3,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 0
+      },
+      "median_bytes": 14367
+    },
+    "pcapwhy": {
+      "calls": 145,
+      "errors": 29,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 2,
+        "missed": 28
+      },
+      "ip": {
+        "diagnosed": 27,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 0
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 12
+      },
+      "live": {
+        "diagnosed": 3,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 0
+      },
+      "median_bytes": 608
+    },
+    "pcapport": {
+      "calls": 232,
+      "errors": 64,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 2,
+        "missed": 28
+      },
+      "ip": {
+        "diagnosed": 9,
+        "listed": 0,
+        "mentioned": 6,
+        "missed": 12
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 12
+      },
+      "live": {
+        "diagnosed": 1,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 2
+      },
+      "median_bytes": 1441
+    },
+    "magbum-wireshark": {
+      "calls": 493,
+      "errors": 6,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 2,
+        "mentioned": 5,
+        "missed": 23
+      },
+      "ip": {
+        "diagnosed": 15,
+        "listed": 3,
+        "mentioned": 6,
+        "missed": 3
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 2,
+        "mentioned": 0,
+        "missed": 10
+      },
+      "live": {
+        "diagnosed": 3,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 0
+      },
+      "median_bytes": 13986
+    },
+    "jiadewoer-pcap": {
+      "calls": 319,
+      "errors": 0,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 1,
+        "missed": 29
+      },
+      "ip": {
+        "diagnosed": 5,
+        "listed": 0,
+        "mentioned": 8,
+        "missed": 14
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 12
+      },
+      "live": {
+        "diagnosed": 1,
+        "listed": 0,
+        "mentioned": 1,
+        "missed": 1
+      },
+      "median_bytes": 6427
+    },
+    "sharkpipe": {
+      "calls": 145,
+      "errors": 0,
+      "wifi": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 30
+      },
+      "ip": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 10,
+        "missed": 17
+      },
+      "public": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 0,
+        "missed": 12
+      },
+      "live": {
+        "diagnosed": 0,
+        "listed": 0,
+        "mentioned": 1,
+        "missed": 2
+      },
+      "median_bytes": 787
+    }
+  }
+}

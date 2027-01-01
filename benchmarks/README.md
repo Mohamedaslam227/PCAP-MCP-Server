@@ -16,7 +16,8 @@ needs TShark, and downloads ten small captures from Wireshark's repository
 **In short**
 
 - It found all 30 problems planted in five captures, with no false alarms.
-- All 60 facts checked in Wireshark's own test captures were correct.
+- All 60 facts checked in Wireshark's own test captures were correct with TShark 4.6.8.
+  With TShark 4.4, PcapIQ 0.3.0 wrongly reports the original WPA as WEP.
 - Every finding's display filter matched exactly the frames it claimed (51 of 51).
 - After the index is built, answers on a 75,000-frame capture took 0.01 to 1.8 s.
   One TShark pass per question took 2.3 to 7.5 s.
@@ -109,9 +110,11 @@ the index, which stores more.
 
 ## Other MCP servers for packet captures
 
-We read the source of ten public servers on 2027-01-01, at the commits listed.
-**We did not run them**, so there are no timings of them here. Corrections are
-welcome as issues.
+We ran PcapIQ and 17 other servers on the same captures. **[See the results](servers/README.md)**,
+including where PcapIQ does badly.
+
+The table below comes from reading the source of ten of them on 2027-01-01, at the
+commits listed. Corrections are welcome as issues.
 
 | Server | Made for | Tools that diagnose Wi-Fi in a capture file | Better than PcapIQ at |
 |---|---|---|---|

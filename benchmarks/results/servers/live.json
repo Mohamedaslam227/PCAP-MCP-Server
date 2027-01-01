@@ -1,0 +1,137 @@
+{
+ "wireshark-mcp": {
+  "works": true,
+  "seconds": 6.8,
+  "steps": [
+   [
+    "wireshark_capture",
+    false,
+    "{\"success\": true, \"data\": \"Capture saved to /tmp/live.pcap\\n\"}"
+   ],
+   [
+    "wireshark_get_packet_list",
+    false,
+    "{\"success\": true, \"data\": \"frame.number\\t_ws.col.cls_time\\t_ws.col.def_src\\t_ws.col.def_dst\\t_ws.col.protocol\\t_ws.col.packet_length\\t_ws.col.info\\n\\\"1\\\"\\t\\\"0.000000000\\\"\\t\\\"10.213.77.2\\\"\\t\\\"10.213.77"
+   ]
+  ]
+ },
+ "wiremcp": {
+  "works": true,
+  "seconds": 6.2,
+  "steps": [
+   [
+    "capture_packets",
+    false,
+    "Captured packet data (JSON for LLM analysis): [{\"_index\":\"packets-2027-01-01\",\"_type\":\"doc\",\"_score\":null,\"_source\":{\"layers\":{\"frame.number\":[\"1\"],\"ip.src\":[\"10.213.77.2\"],\"ip.dst\":[\"10.213.77.255\"],"
+   ]
+  ]
+ },
+ "agupta-wireshark": {
+  "works": true,
+  "seconds": 5.8,
+  "steps": [
+   [
+    "quick_capture",
+    false,
+    "Quick Capture ID: quick_2027-01-01T14-32-37.239718 Interface: eth0 Packet Count: 247 Protocol Distribution: - UDP: 246 packets (99.6%) - ARP: 1 packets (0.4%) Top Source IPs: - 10.213.77.2: 246 packet"
+   ],
+   [
+    "analyze_traffic",
+    false,
+    "No capture history available"
+   ]
+  ]
+ },
+ "awslabs-pcap-analyzer": {
+  "works": true,
+  "seconds": 6.0,
+  "steps": [
+   [
+    "start_packet_capture",
+    false,
+    "{ \"capture_id\": \"capture_1798813964\", \"status\": \"started\", \"interface\": \"eth0\", \"output_file\": \"./pcap_storage/capture_1798813964.pcap\", \"duration\": 5, \"filter\": null }"
+   ],
+   [
+    "list_captured_files",
+    false,
+    "{ \"storage_directory\": \"./pcap_storage\", \"total_files\": 1, \"files\": [ { \"filename\": \"capture_1798813964.pcap\", \"size\": 18996, \"modified\": \"2027-01-01T14:32:49.686571\", \"path\": \"pcap_storage/capture_17"
+   ]
+  ]
+ },
+ "jayimu-wireshark": {
+  "works": true,
+  "seconds": 5.8,
+  "steps": [
+   [
+    "capture_live",
+    false,
+    "{ \"status\": \"success\", \"metadata\": { \"timestamp\": \"2027-01-01T14:33:00.105336\", \"tshark_version\": \"TShark (Wireshark) 4.4.19.\", \"max_packets\": 320 }, \"statistics\": { \"total_packets\": 246, \"returned_pa"
+   ]
+  ]
+ },
+ "mcp-wireshark": {
+  "works": true,
+  "seconds": 5.5,
+  "steps": [
+   [
+    "live_capture",
+    false,
+    "Captured 100 packet(s) from interface 'eth0' Preview: [ { \"_index\": \"packets-2027-01-01\", \"_type\": \"doc\", \"_score\": null, \"_source\": { \"layers\": { \"frame\": { \"frame.section_number\": \"1\", \"frame.interf"
+   ]
+  ]
+ },
+ "joas-wireshark": {
+  "works": true,
+  "seconds": 5.9,
+  "steps": [
+   [
+    "live_capture",
+    false,
+    "1 0.000000000 10.213.77.2 \u2192 10.213.77.255 UDP 52 53152 \u2192 5555 Len=10 2 0.020257277 10.213.77.2 \u2192 10.213.77.255 UDP 52 53152 \u2192 5555 Len=10 3 0.040476321 10.213.77.2 \u2192 10.213.77.255 UDP 52 53152 \u2192 5555 "
+   ]
+  ]
+ },
+ "mixelpixx-wireshark": {
+  "works": true,
+  "seconds": 2.6,
+  "steps": [
+   [
+    "capture_live_packets",
+    false,
+    "{\"status\":\"success\",\"interface\":\"eth0\",\"packet_count\":1,\"packets\":[{\"raw_output\":\"[\\n {\\n \\\"_index\\\": \\\"packets-2027-01-01\\\",\\n \\\"_type\\\": \\\"doc\\\",\\n \\\"_score\\\": null,\\n \\\"_source\\\": {\\n \\\"layers\\\": {"
+   ]
+  ]
+ },
+ "magbum-wireshark": {
+  "works": true,
+  "seconds": 5.8,
+  "steps": [
+   [
+    "capture_packets",
+    false,
+    "{\"capture_id\":\"cap-8b9646f5\",\"state\":\"finished\",\"interface\":\"eth0\",\"capture_filter\":\"\",\"packets\":248,\"elapsed_seconds\":5.3,\"size_bytes\":21180,\"file\":\"/tmp/live.pcap\",\"dropped\":0,\"protocols\":{\"UDP\":247"
+   ],
+   [
+    "list_packets",
+    false,
+    "{\"packets\":[{\"number\":1,\"time\":0.0,\"source\":\"10.213.77.2\",\"destination\":\"10.213.77.255\",\"protocol\":\"UDP\",\"length\":52,\"info\":\"53152 \u2192 5555 Len=10\"},{\"number\":2,\"time\":0.020540169,\"source\":\"10.213.77.2\""
+   ]
+  ]
+ },
+ "sharkmcp-ts": {
+  "works": true,
+  "seconds": 7.4,
+  "steps": [
+   [
+    "start_capture_session",
+    false,
+    "Capture session started successfully! Session ID: s Interface: eth0 Capture Filter: none Timeout: 5s (auto-stop) Max Packets: 100000 (safety limit) Capture will auto-stop after 5 seconds or use 'stop_"
+   ],
+   [
+    "stop_capture_session",
+    false,
+    "Capture session 's' completed! Interface: eth0 Duration: 7.3s Display Filter: none Output Format: text SSL Decryption: Disabled Packet Analysis Results: 1 0.000000000 10.213.77.2 \u2192 10.213.77.255 UDP 5"
+   ]
+  ]
+ }
+}

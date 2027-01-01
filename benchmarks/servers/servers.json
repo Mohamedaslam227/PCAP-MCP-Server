@@ -1,0 +1,481 @@
+{
+ "pcapiq": {
+  "title": "PcapIQ 0.3.0",
+  "source": "Mohamedaslam227/PCAP-MCP-Server",
+  "open": [
+   "load_capture",
+   "file_path"
+  ],
+  "environment": {
+   "PCAPIQ_TOOLSETS": "all"
+  },
+  "speed": {
+   "overview": [
+    "get_capture_overview",
+    {
+     "capture_id": "{capture}"
+    }
+   ],
+   "problems": [
+    "diagnose_capture",
+    {
+     "capture_id": "{capture}"
+    }
+   ],
+   "filter": [
+    "filter_packets",
+    {
+     "capture_id": "{capture}",
+     "filter_expression": "{filter}",
+     "limit": 20
+    }
+   ]
+  }
+ },
+ "wireshark-mcp": {
+  "title": "Wireshark-MCP 4.1.0",
+  "source": "bx33661/Wireshark-MCP",
+  "environment": {
+   "WIRESHARK_MCP_ALLOWED_DIRS": "/captures"
+  },
+  "speed": {
+   "overview": [
+    "wireshark_stats_protocol_hierarchy",
+    {
+     "pcap_file": "{capture}"
+    }
+   ],
+   "problems": [
+    "wireshark_quick_analysis",
+    {
+     "pcap_file": "{capture}"
+    }
+   ],
+   "filter": [
+    "wireshark_get_packet_list",
+    {
+     "pcap_file": "{capture}",
+     "display_filter": "{filter}",
+     "limit": 20
+    }
+   ]
+  }
+ },
+ "wiremcp": {
+  "title": "WireMCP",
+  "source": "0xKoda/WireMCP",
+  "speed": {
+   "overview": [
+    "analyze_pcap",
+    {
+     "pcapPath": "{capture}"
+    }
+   ],
+   "problems": null,
+   "filter": null
+  }
+ },
+ "sharkmcp": {
+  "title": "SharkMCP (Python)",
+  "source": "weirdmachine64/SharkMCP",
+  "open": [
+   "load_pcap",
+   "path"
+  ],
+  "restart_after": "sharkd (closed|exited)",
+  "speed": {
+   "overview": [
+    "protocol_hierarchy",
+    {
+     "alias": "{capture}"
+    }
+   ],
+   "problems": [
+    "expert_info",
+    {
+     "alias": "{capture}"
+    }
+   ],
+   "filter": [
+    "list_packets",
+    {
+     "alias": "{capture}",
+     "display_filter": "{filter}",
+     "limit": 20
+    }
+   ]
+  }
+ },
+ "jayimu-wireshark": {
+  "title": "Wireshark_mcp (jayimu)",
+  "source": "jayimu/Wireshark_mcp",
+  "speed": {
+   "overview": [
+    "get_packet_statistics",
+    {
+     "file_path": "{capture}"
+    }
+   ],
+   "problems": [
+    "analyze_errors",
+    {
+     "file_path": "{capture}"
+    }
+   ],
+   "filter": [
+    "analyze_pcap",
+    {
+     "file_path": "{capture}",
+     "filter": "{filter}",
+     "max_packets": 20
+    }
+   ]
+  }
+ },
+ "mcp-wireshark": {
+  "title": "mcp-wireshark 0.5.1",
+  "source": "khuynh22/mcp-wireshark",
+  "speed": {
+   "overview": [
+    "stats_by_proto",
+    {
+     "file_path": "{capture}"
+    }
+   ],
+   "problems": [
+    "expert_info",
+    {
+     "file_path": "{capture}"
+    }
+   ],
+   "filter": [
+    "display_filter",
+    {
+     "file_path": "{capture}",
+     "filter": "{filter}",
+     "packet_count": 20
+    }
+   ]
+  }
+ },
+ "mcpcap": {
+  "title": "mcpcap 0.10.0",
+  "source": "mcpcap/mcpcap",
+  "speed": {
+   "overview": [
+    "analyze_capinfos",
+    {
+     "pcap_file": "{capture}"
+    }
+   ],
+   "problems": [
+    "analyze_tcp_anomalies",
+    {
+     "pcap_file": "{capture}"
+    }
+   ],
+   "filter": null
+  }
+ },
+ "sharkmcp-ts": {
+  "title": "SharkMCP (TypeScript)",
+  "source": "tuliperis/SharkMCP",
+  "speed": {
+   "overview": [
+    "analyze_pcap_file",
+    {
+     "filePath": "{capture}"
+    }
+   ],
+   "problems": null,
+   "filter": [
+    "analyze_pcap_file",
+    {
+     "filePath": "{capture}",
+     "displayFilter": "{filter}"
+    }
+   ]
+  }
+ },
+ "agupta-wireshark": {
+  "title": "wireshark-mcp (A-G-U-P-T-A)",
+  "source": "A-G-U-P-T-A/wireshark-mcp",
+  "speed": {
+   "overview": [
+    "protocol_hierarchy_statistics",
+    {
+     "pcap_file": "{capture}"
+    }
+   ],
+   "problems": [
+    "expert_information",
+    {
+     "pcap_file": "{capture}"
+    }
+   ],
+   "filter": [
+    "filtered_packet_display",
+    {
+     "pcap_file": "{capture}",
+     "display_filter": "{filter}",
+     "max_packets": 20
+    }
+   ]
+  }
+ },
+ "awslabs-pcap-analyzer": {
+  "title": "pcap-analyzer 1.0.2 (AWS samples)",
+  "source": "aws-samples/sample-pcap-analyzer-mcp",
+  "speed": {
+   "overview": [
+    "analyze_network_performance",
+    {
+     "pcap_file": "{capture}"
+    }
+   ],
+   "problems": [
+    "analyze_expert_information",
+    {
+     "pcap_file": "{capture}"
+    }
+   ],
+   "filter": [
+    "extract_fields",
+    {
+     "pcap_file": "{capture}",
+     "fields": [
+      "frame.number",
+      "frame.time_relative",
+      "_ws.col.Info"
+     ],
+     "display_filter": "{filter}",
+     "limit": 20
+    }
+   ]
+  }
+ },
+ "mixelpixx-wireshark": {
+  "title": "Wireshark-MCP (mixelpixx)",
+  "source": "mixelpixx/Wireshark-MCP",
+  "speed": {
+   "overview": [
+    "get_protocol_statistics",
+    {
+     "filepath": "{capture}"
+    }
+   ],
+   "problems": null,
+   "filter": [
+    "analyze_pcap_file",
+    {
+     "filepath": "{capture}",
+     "display_filter": "{filter}",
+     "max_packets": 20
+    }
+   ]
+  }
+ },
+ "joas-wireshark": {
+  "title": "WiresharkMCP (JoasASantos)",
+  "source": "JoasASantos/WiresharkMCP",
+  "speed": {
+   "overview": [
+    "protocol_hierarchy",
+    {
+     "file": "{capture}"
+    }
+   ],
+   "problems": [
+    "expert_info",
+    {
+     "file": "{capture}"
+    }
+   ],
+   "filter": [
+    "read_packets",
+    {
+     "file": "{capture}",
+     "display_filter": "{filter}",
+     "count": 20
+    }
+   ]
+  }
+ },
+ "tshark-mcp": {
+  "title": "tshark-mcp 0.4.0",
+  "source": "Kx96xx/tshark-mcp",
+  "environment": {
+   "TSHARK_MCP_ALLOW_DIRS": "/captures"
+  },
+  "speed": {
+   "overview": [
+    "pcap_info",
+    {
+     "path": "{capture}"
+    }
+   ],
+   "problems": [
+    "incident_summary",
+    {
+     "path": "{capture}"
+    }
+   ],
+   "filter": null
+  }
+ },
+ "pcapwhy": {
+  "title": "pcapwhy 0.1.1",
+  "source": "mikamika06/pcapwhy",
+  "speed": {
+   "overview": [
+    "summarize",
+    {
+     "path": "{capture}"
+    }
+   ],
+   "problems": [
+    "problems",
+    {
+     "path": "{capture}"
+    }
+   ],
+   "filter": [
+    "filter",
+    {
+     "path": "{capture}",
+     "expr": "{filter}",
+     "limit": 20
+    }
+   ]
+  }
+ },
+ "pcapport": {
+  "title": "pcapport 0.1.0",
+  "source": "CloudCorpRecords/pcapport",
+  "speed": {
+   "overview": [
+    "analyze_capinfos",
+    {
+     "pcap_file": "{capture}"
+    }
+   ],
+   "problems": [
+    "analyze_tcp_anomalies",
+    {
+     "pcap_file": "{capture}"
+    }
+   ],
+   "filter": null
+  }
+ },
+ "magbum-wireshark": {
+  "title": "wireshark-mcp (magbum)",
+  "source": "magbum/wireshark-mcp",
+  "speed": {
+   "overview": [
+    "protocol_hierarchy",
+    {
+     "file": "{capture}"
+    }
+   ],
+   "problems": [
+    "expert_info",
+    {
+     "file": "{capture}"
+    }
+   ],
+   "filter": [
+    "list_packets",
+    {
+     "file": "{capture}",
+     "display_filter": "{filter}",
+     "limit": 20
+    }
+   ]
+  }
+ },
+ "jiadewoer-pcap": {
+  "title": "pcap-mcp (jiadewoer)",
+  "source": "jiadewoer/pcap-mcp",
+  "environment": {
+   "PCAP_MCP_ALLOWED_DIRS": "/captures"
+  },
+  "speed": {
+   "overview": [
+    "show_protocol_hierarchy",
+    {
+     "path": "{capture}"
+    }
+   ],
+   "problems": [
+    "find_tcp_anomalies",
+    {
+     "path": "{capture}"
+    }
+   ],
+   "filter": [
+    "run_display_filter",
+    {
+     "path": "{capture}",
+     "display_filter": "{filter}"
+    }
+   ]
+  }
+ },
+ "sharkpipe": {
+  "title": "sharkpipe 0.6.1",
+  "source": "therain2020/sharkpipe",
+  "extra_calls": [
+   [
+    "eval",
+    {
+     "script": "open(\"{capture}\") | summary()"
+    }
+   ],
+   [
+    "eval",
+    {
+     "script": "open(\"{capture}\") | findings()"
+    }
+   ],
+   [
+    "eval",
+    {
+     "script": "open(\"{capture}\") | protocols()"
+    }
+   ],
+   [
+    "eval",
+    {
+     "script": "open(\"{capture}\") | conversations()"
+    }
+   ],
+   [
+    "eval",
+    {
+     "script": "open(\"{capture}\") | endpoints()"
+    }
+   ]
+  ],
+  "speed": {
+   "overview": [
+    "eval",
+    {
+     "script": "open(\"{capture}\") | protocols()"
+    }
+   ],
+   "problems": [
+    "eval",
+    {
+     "script": "open(\"{capture}\") | findings()"
+    }
+   ],
+   "filter": [
+    "eval",
+    {
+     "script": "open(\"{capture}\") | filter(\"{filter}\") | select(frame, frame.time_relative) | limit(20)"
+    }
+   ]
+  }
+ }
+}

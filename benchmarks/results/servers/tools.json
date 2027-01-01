@@ -1,0 +1,74 @@
+{
+ "pcapiq": {
+  "tools": 17,
+  "bytes": 20970
+ },
+ "wireshark-mcp": {
+  "tools": 54,
+  "bytes": 23418
+ },
+ "wiremcp": {
+  "tools": 7,
+  "bytes": 3391
+ },
+ "sharkmcp": {
+  "tools": 30,
+  "bytes": 22035
+ },
+ "jayimu-wireshark": {
+  "tools": 10,
+  "bytes": 5851
+ },
+ "mcp-wireshark": {
+  "tools": 14,
+  "bytes": 9695
+ },
+ "mcpcap": {
+  "tools": 9,
+  "bytes": 7716
+ },
+ "sharkmcp-ts": {
+  "tools": 4,
+  "bytes": 5039
+ },
+ "agupta-wireshark": {
+  "tools": 23,
+  "bytes": 15039
+ },
+ "awslabs-pcap-analyzer": {
+  "tools": 46,
+  "bytes": 14648
+ },
+ "mixelpixx-wireshark": {
+  "tools": 13,
+  "bytes": 8433
+ },
+ "joas-wireshark": {
+  "tools": 11,
+  "bytes": 5582
+ },
+ "tshark-mcp": {
+  "tools": 34,
+  "bytes": 114552
+ },
+ "pcapwhy": {
+  "tools": 8,
+  "bytes": 8428
+ },
+ "pcapport": {
+  "tools": 9,
+  "bytes": 3707
+ },
+ "magbum-wireshark": {
+  "tools": 48,
+  "bytes": 56722
+ },
+ "jiadewoer-pcap": {
+  "tools": 12,
+  "bytes": 6041
+ },
+ "sharkpipe": {
+  "tools": 4,
+  "bytes": 2474
+ }
+}
