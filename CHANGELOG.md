@@ -21,6 +21,10 @@ parameters may still change, and every change is recorded here.
   transaction, related-packet, and unfiltered timeline lookups are answered
   from the capture index once it exists, in milliseconds instead of a full
   TShark pass.
+- `validate_capture` runs one TShark pass instead of five.
+- `dissect_packet` no longer decodes the whole capture up to a management,
+  control, or encrypted data frame once the index exists. Frames that depend on
+  earlier traffic, and captures with decryption keys, are decoded as before.
 
 ### Fixed
 - Time ranges no longer drop a packet captured at exactly the start or end

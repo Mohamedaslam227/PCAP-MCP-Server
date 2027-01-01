@@ -4,10 +4,11 @@ from typing import Any
 
 from pcapiq.application.utils.converters import as_int, epoch_to_iso
 from pcapiq.schemas.errors import ValidationError
-from pcapiq.schemas.models import CaptureInfo
 from pcapiq.schemas.ports import PacketAnalyzer, PacketIndexProvider
 from pcapiq.schemas.repositories import CaptureRepository
 
+# Each check is a display filter the caller can paste into Wireshark. All of them
+# are evaluated in one TShark pass; ``_failed_checks`` tells which ones matched.
 VALIDATION_CHECKS = {
     "malformed_packets": "_ws.malformed",
     "truncated_packets": "frame.cap_len < frame.len",
@@ -15,6 +16,30 @@ VALIDATION_CHECKS = {
     "decode_failures": "_ws.expert.severity == 8388608",
     "unsupported_protocols": '_ws.expert.message contains "not implemented"',
 }
+
+VALIDATION_FIELDS = [
+    "frame.number",
+    "frame.time_epoch",
+    "frame.len",
+    "frame.cap_len",
+    "_ws.malformed",
+    "_ws.expert.severity",
+    "_ws.expert.message",  # free text, so last
+]
+EXPERT_ERROR = "8388608"
+
+
+def _failed_checks(row: dict[str, str]) -> list[str]:
+    """Names of the validation checks a matching packet failed."""
+    length, captured = as_int(row["frame.len"]), as_int(row["frame.cap_len"])
+    failed = {
+        "malformed_packets": bool(row["_ws.malformed"]),
+        "truncated_packets": length is not None and captured is not None and captured < length,
+        "missing_packet_info": not all(row[name] for name in VALIDATION_FIELDS[:4]),
+        "decode_failures": EXPERT_ERROR in row["_ws.expert.severity"].split(","),
+        "unsupported_protocols": "not implemented" in row["_ws.expert.message"],
+    }
+    return [name for name, matched in failed.items() if matched]
 
 
 def metadata_number(
@@ -187,14 +212,20 @@ class AnalysisService:
         capture = self._repository.get(capture_id)
         info = self._tshark.capinfos(capture)
 
-        issues: dict[str, Any] = {}
-        for name, display_filter in VALIDATION_CHECKS.items():
-            count, frames = self._find_issue_frames(capture, display_filter, example_limit)
-            issues[name] = {
-                "count": count,
-                "example_frames": frames,
-                "display_filter": display_filter,
-            }
+        issues: dict[str, Any] = {
+            name: {"count": 0, "example_frames": [], "display_filter": display_filter}
+            for name, display_filter in VALIDATION_CHECKS.items()
+        }
+        any_check = " || ".join(f"({check})" for check in VALIDATION_CHECKS.values())
+        for row in self._tshark.iter_fields(
+            capture, VALIDATION_FIELDS, any_check, all_occurrences=True
+        ):
+            number = as_int(row["frame.number"])
+            for name in _failed_checks(row):
+                issue = issues[name]
+                issue["count"] += 1
+                if number is not None and len(issue["example_frames"]) < example_limit:
+                    issue["example_frames"].append(number)
 
         chronological = str(info.get("strict_time_order", "")).lower() == "true"
         issues["invalid_timestamps"] = {
@@ -219,18 +250,3 @@ class AnalysisService:
             "issues_are_overlapping": True,
             "issues": issues,
         }
-
-    def _find_issue_frames(
-        self,
-        capture: CaptureInfo,
-        display_filter: str,
-        example_limit: int,
-    ) -> tuple[int, list[int]]:
-        count = 0
-        examples: list[int] = []
-        for row in self._tshark.iter_fields(capture, ["frame.number"], display_filter):
-            count += 1
-            number = as_int(row["frame.number"])
-            if number is not None and len(examples) < example_limit:
-                examples.append(number)
-        return count, examples

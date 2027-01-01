@@ -25,6 +25,10 @@ from pcapiq.schemas.repositories import CaptureRepository
 
 logger = logging.getLogger(__name__)
 
+# A frame made only of these layers is a management, control, or encrypted data
+# frame: nothing in it is reassembled from, or matched with, distant frames.
+SELF_CONTAINED_LAYERS = frozenset({"radiotap", "wlan_radio", "wlan", "data"})
+
 WLAN_ADDRESS_COLUMNS = ("ta", "ra", "sa", "da", "bssid")
 INVOLVES_MAC = f"? IN ({', '.join(WLAN_ADDRESS_COLUMNS)})"
 
@@ -132,7 +136,9 @@ class PacketService:
         if packet_number < 1:
             raise ValidationError("packet_number must be greater than zero")
         capture = self._repository.get(capture_id)
-        decoded = self._tshark.packet_json(capture, packet_number)
+        decoded = self._tshark.packet_json(
+            capture, packet_number, self_contained=self._is_self_contained(capture, packet_number)
+        )
         if decoded is None:
             return {
                 "capture_id": capture.capture_id,
@@ -479,6 +485,21 @@ class PacketService:
         except sqlite3.Error:  # for example, deleted by another process a moment ago
             logger.warning("Index lookup failed; using TShark", exc_info=True)
             return None
+
+    def _is_self_contained(self, capture: CaptureInfo, packet_number: int) -> bool:
+        rows = self._query_index(
+            capture,
+            "SELECT protocols, retry FROM packets WHERE number = ?",
+            (packet_number,),
+            ("protocols", "retry"),
+        )
+        # Wireshark links a retry to the original frame by number, so retries
+        # need the real numbering.
+        return (
+            bool(rows)
+            and not rows[0]["retry"]
+            and SELF_CONTAINED_LAYERS.issuperset((rows[0]["protocols"] or "unknown").split(":"))
+        )
 
     def _indexed_summaries(
         self, capture: CaptureInfo, query: IndexQuery, limit: int

@@ -31,7 +31,7 @@ class PacketAnalyzer(Protocol):
     ) -> Iterator[dict[str, str]]: ...
 
     def packet_json(
-        self, capture: CaptureInfo, frame_number: int
+        self, capture: CaptureInfo, frame_number: int, *, self_contained: bool = False
     ) -> dict[str, dict[str, Any]] | None: ...
 
     def export(
