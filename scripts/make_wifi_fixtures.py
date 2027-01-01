@@ -76,7 +76,7 @@ def radio(channel: int, signal: int, rate: float = 24.0) -> RadioTap:
     return RadioTap(
         present="Flags+Rate+Channel+dBm_AntSignal",
         Flags=0,
-        Rate=int(rate * 2),
+        Rate=rate,  # Mbps; Scapy converts to 500 kbps units
         ChannelFrequency=frequency,
         ChannelFlags=flags,
         dBm_AntSignal=signal,
@@ -533,11 +533,89 @@ def connections_scenario() -> list[object]:
     return timeline.sorted_frames()
 
 
+# ------------------------------------------------------------------ airtime scenario
+CLIENT_FAST = "ca:ca:ca:00:00:01"
+CLIENT_WIFI6 = "ca:ca:ca:00:00:03"
+CLIENT_SLOW = "ca:ca:ca:00:00:02"
+
+
+def cck(signal: int, rate: float) -> RadioTap:
+    """Radio header for an 802.11b (CCK) frame on channel 6."""
+    return RadioTap(
+        present="Flags+Rate+Channel+dBm_AntSignal",
+        Flags=0,
+        Rate=rate,  # Mbps; Scapy converts to 500 kbps units
+        ChannelFrequency=CHANNEL_FREQ[6],
+        ChannelFlags=0x00A0,  # 2.4 GHz, CCK
+        dBm_AntSignal=signal,
+    )
+
+
+def wifi6(signal: int) -> RadioTap:
+    """Radiotap header of a Wi-Fi 6 frame: 20 MHz, one stream, MCS 9, 114.7 Mbps."""
+    return RadioTap(
+        present="Flags+Channel+dBm_AntSignal+HE",
+        Flags=0,
+        ChannelFrequency=5180,
+        ChannelFlags="5GHz+OFDM",
+        dBm_AntSignal=signal,
+        he_data1=0x4020,  # single user; MCS and bandwidth are known
+        he_data2=0x0002,  # guard interval is known
+        he_data3=9 << 8,
+        he_data5=0,  # 20 MHz, 0.8 us guard interval
+        he_data6=1,  # one spatial stream
+    )
+
+
+def airtime_scenario() -> list[object]:
+    """Three seconds of a crowded channel 6 and a quiet channel 36."""
+    timeline = Timeline()
+    bssids = [f"00:11:22:33:66:{number:02x}" for number in range(1, 15)]
+    for index in range(30):
+        for number, bssid in enumerate(bssids):
+            frame = beacon(bssid, f"Net{number + 1:02d}".encode(), 6, -55, privacy=True, rsn=True)
+            timeline.add(index * 0.1 + number * 0.002, cck(-55, 1.0) / frame.payload)
+        quiet = beacon("00:11:22:33:66:f0", b"Quiet", 36, -50, privacy=True, rsn=True)
+        timeline.add(index * 0.1 + 0.0005, quiet)
+
+    payload = Raw(b"x" * 1400)
+    for client, count, rate, retry_every in (
+        (CLIENT_FAST, 200, 54.0, 0),
+        (CLIENT_SLOW, 100, 1.0, 3),
+    ):
+        for index in range(count):
+            retry = bool(retry_every) and index % retry_every == 0
+            header = Dot11(
+                type=2,
+                subtype=8,
+                FCfield="to_DS+protected" + ("+retry" if retry else ""),
+                addr1=bssids[0],
+                addr2=client,
+                addr3=bssids[0],
+                SC=index << 4,
+            )
+            head = radio(6, -50, rate) if rate > 11 else cck(-75, rate)
+            timeline.add(0.03 + index * 2.9 / count, head / header / payload)
+    for index in range(100):
+        header = Dot11(
+            type=2,
+            subtype=8,
+            FCfield="to_DS+protected",
+            addr1="00:11:22:33:66:f0",
+            addr2=CLIENT_WIFI6,
+            addr3="00:11:22:33:66:f0",
+            SC=index << 4,
+        )
+        timeline.add(0.031 + index * 0.029, wifi6(-50) / header / payload)
+    return timeline.sorted_frames()
+
+
 def main() -> int:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     scenarios = {
         "wifi_office.pcap": office_scenario,
         "wifi_connections.pcap": connections_scenario,
+        "wifi_airtime.pcap": airtime_scenario,
     }
     for name, scenario in scenarios.items():
         destination = OUTPUT / name

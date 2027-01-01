@@ -10,6 +10,7 @@ from pcapiq.adapters.file_handlers.file_system import CaptureFileSystem
 from pcapiq.adapters.index import SqliteIndexStore
 from pcapiq.adapters.tshark import TsharkClient
 from pcapiq.adapters.tshark.runner import ProcessRunner
+from pcapiq.application.services.airtime_service import AirtimeService
 from pcapiq.application.services.analysis_service import AnalysisService
 from pcapiq.application.services.capture_service import CaptureService
 from pcapiq.application.services.connection_service import ConnectionService
@@ -30,6 +31,7 @@ class Container:
     export: ExportService
     wifi: WifiService
     connection: ConnectionService
+    airtime: AirtimeService
 
 
 @cache
@@ -55,4 +57,5 @@ def container() -> Container:
         export=ExportService(repository, file_system, tshark),
         wifi=WifiService(repository, index, thresholds),
         connection=ConnectionService(repository, index, thresholds),
+        airtime=AirtimeService(repository, index, thresholds),
     )

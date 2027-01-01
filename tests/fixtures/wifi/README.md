@@ -49,3 +49,16 @@ Used by `diagnose_client_connection`. Clients are `ba:ba:ba:00:00:0N`.
 | 6 | Guest (open) | Full DHCP exchange with broadcast answers, then traffic | connected |
 | 7 | HomePSK (WPA2) | Three authentication requests, no answer | failed at `authentication` |
 | 8 | HomePSK (WPA2) | M1/M2 twice, deauthentication reason 15; then a full join | attempt 1 failed at `key_handshake`, attempt 2 connected |
+
+## `wifi_airtime.pcap`: a crowded channel 6 and a quiet channel 36
+
+Used by `analyze_channel_airtime`. Three seconds.
+
+- Channel 6 has 14 networks beaconing at 1 Mbps (`AIR-BEACON-OVERHEAD`), a fast
+  client `ca:ca:ca:00:00:01` (200 frames at 54 Mbps), and a slow client
+  `ca:ca:ca:00:00:02` (100 frames of the same size at 1 Mbps, one in three a
+  retry). The slow client sends a third of the data but uses almost all of the
+  data airtime (`AIR-SLOW-CLIENT`, `AIR-RETRY-OVERHEAD`), and the channel is
+  more than half full (`AIR-HIGH-UTILIZATION`).
+- Channel 36 has one network, a Wi-Fi 6 client `ca:ca:ca:00:00:03` (100 frames
+  at 114.7 Mbps, whose airtime TShark does not compute), and no findings.

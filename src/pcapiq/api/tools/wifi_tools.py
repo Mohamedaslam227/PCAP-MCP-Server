@@ -80,3 +80,32 @@ def diagnose_client_connection(capture_id: str, client_mac: str, limit: int = 20
         Wireshark display filters.
     """
     return container().connection.diagnose(capture_id, client_mac, limit)
+
+
+def analyze_channel_airtime(capture_id: str, limit: int = 10) -> dict[str, Any]:
+    """Show who uses each Wi-Fi channel's airtime, and what wastes it.
+
+    Use this when Wi-Fi is slow although the signal is good. For each channel it
+    reports how much of the time captured frames fill, the split between data,
+    retransmissions, beacons, other management, and control frames, and the
+    networks and devices that use the most. Findings flag busy channels, beacon
+    overhead from too many SSIDs or low rates, retransmission overhead, and slow
+    clients that take far more airtime than the data they send.
+
+    Utilization is a lower bound: it excludes gaps between frames, interference,
+    and frames the capture missed. Where APs advertise their own measurement,
+    ``ap_reported_utilization_percent`` gives the highest one for comparison.
+    Airtime of Wi-Fi 6 and newer frames is estimated from length and data rate
+    and counted in ``frames_with_estimated_airtime``. Frames captured without a
+    data rate have no airtime.
+
+    Args:
+        capture_id: ID of a currently loaded capture.
+        limit: Maximum networks and transmitters listed per channel, 1 to 1000.
+
+    Returns:
+        Channels ordered by airtime, each with utilization, airtime split, top
+        networks and transmitters, plus findings with Wireshark display filters
+        and the thresholds applied.
+    """
+    return container().airtime.analyze(capture_id, limit)

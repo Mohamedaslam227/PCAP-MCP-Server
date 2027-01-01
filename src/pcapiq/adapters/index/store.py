@@ -44,7 +44,7 @@ from pcapiq.schemas.models import CaptureInfo
 
 from .fields import INDEX_FIELDS, LOOKUP_COLUMNS
 
-INDEX_VERSION = 5
+INDEX_VERSION = 6
 BATCH_SIZE = 5000
 INDEXED_COLUMNS = ("bssid", "ta", "ra", "subtype", "time_epoch")
 PURGE_INTERVAL_SECONDS = 3600.0

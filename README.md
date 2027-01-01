@@ -97,7 +97,7 @@ default.
 | Toolset | Tools |
 |---|---|
 | `core` (always on) | `load_capture`, `list_loaded_captures`, `unload_capture`, `reload_capture`, `set_decryption_keys`, `get_capture_overview`, `get_capture_metadata`, `get_capture_time_range`, `validate_capture`, `filter_packets`, `dissect_packet` |
-| `wifi` | `get_wifi_networks` (SSID, hidden SSIDs, channel, band, security, 802.11w and 802.11r support, AP-reported load, beacon signal), `get_wifi_clients` (association, retry rate, signal, 4-way handshake, disconnect reasons), `diagnose_client_connection` (each connection attempt step by step, with timing and the likely cause of a failure) |
+| `wifi` | `get_wifi_networks` (SSID, hidden SSIDs, channel, band, security, 802.11w and 802.11r support, AP-reported load, beacon signal), `get_wifi_clients` (association, retry rate, signal, 4-way handshake, disconnect reasons), `diagnose_client_connection` (each connection attempt step by step, with timing and the likely cause of a failure), `analyze_channel_airtime` (how full each channel is and who uses it) |
 | `packets` | `get_packets_by_time_range`, `get_packets_between_frames`, `get_related_packets`, `get_packet_timeline`, `get_flow_packets`, `get_client_packets`, `get_ap_packets`, `get_transaction_packets`, `export_filtered_capture` |
 
 Enable more with `PCAPIQ_TOOLSETS=core,wifi,packets` (or `all`), or the
@@ -164,6 +164,12 @@ high_retry_rate = 0.10      # data-frame retry fraction flagged
 very_high_retry_rate = 0.25 # ...and critical above this
 min_frames_for_rates = 20   # minimum frames before judging signal or retries
 slow_connection_ms = 2000   # time to join a network that is flagged
+high_channel_utilization = 0.50      # fraction of a channel's time in use
+very_high_channel_utilization = 0.75 # ...and critical above this
+high_beacon_airtime = 0.10  # channel time used by beacons and probe responses
+high_retry_airtime = 0.20   # data airtime spent on retransmissions
+slow_client_airtime = 0.20  # share of data airtime before a client is "slow"
+slow_client_ratio = 3       # ...and how many times less efficient than the others
 ```
 
 ## Disk usage
