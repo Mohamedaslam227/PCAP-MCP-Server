@@ -83,6 +83,19 @@ class WifiClientTests(unittest.TestCase):
                 },
             )
 
+    def test_disconnect_without_a_readable_reason(self) -> None:
+        service, index = build(0)
+        mac = client_mac(0)
+        index.add(subtype=0x28, ta=mac, ra=AP, sa=mac, da=AP, bssid=AP)
+        index.add(subtype=0x0C, protected=1, ta=AP, ra=mac, sa=AP, da=mac, bssid=AP)
+        titles = [item["title"] for item in service.clients("x")["findings"]]
+        self.assertEqual(
+            titles,
+            [
+                f"Client {mac} was disconnected 1 time(s); the reason is encrypted or was not captured"
+            ],
+        )
+
     def test_query_count_does_not_grow_with_clients(self) -> None:
         counts = []
         for client_count in (2, 200):

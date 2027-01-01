@@ -712,6 +712,52 @@ def roaming_scenario() -> list[object]:
     return timeline.sorted_frames()
 
 
+# ----------------------------------------------------------------- security scenario
+def security_scenario() -> list[object]:
+    """A deauthentication attack, a rogue AP, and the harmless cases next to them."""
+    timeline = Timeline()
+    personal = rsn(2)
+    transition = Dot11EltRSN(
+        akm_suites=[AKMSuite(suite=2), AKMSuite(suite=8)],
+        mfp_capable=1,
+        mfp_required=0,
+        group_management_cipher_suite=None,
+    )
+    for number, ssid, channel, security in (
+        (1, b"Office", 36, personal),
+        (2, b"Office", 36, personal),
+        (3, b"Office", 6, None),  # the rogue copy has no encryption
+        (4, b"Home", 11, transition),
+        (5, b"Home", 11, personal),
+        (6, b"Cafe", 1, transition),
+    ):
+        for index in range(20):
+            frame = beacon(
+                f"00:11:22:33:88:{number:02x}",
+                ssid,
+                channel,
+                -62,
+                privacy=security is not None,
+                rsn=False,
+            )
+            if security is not None:
+                frame = frame / security
+            timeline.add(index * 0.2 + number * 0.001, frame)
+
+    def deauthenticate(at: float, number: int, channel: int, signal: int) -> None:
+        bssid = f"00:11:22:33:88:{number:02x}"
+        header = Dot11(type=0, subtype=12, addr1=BROADCAST, addr2=bssid, addr3=bssid)
+        timeline.add(at, radio(channel, signal) / header / Dot11Deauth(reason=7))
+
+    for index in range(40):  # 40 in two seconds, 32 dB stronger than the AP
+        deauthenticate(1.0 + index * 0.05, 1, 36, -30)
+    for index in range(15):  # 15 in under a second, at the AP's own signal
+        deauthenticate(1.0 + index * 0.05, 6, 1, -62)
+    for index in range(5):  # an AP removing a few clients
+        deauthenticate(1.0 + index * 0.1, 5, 11, -62)
+    return timeline.sorted_frames()
+
+
 def main() -> int:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     scenarios = {
@@ -719,6 +765,7 @@ def main() -> int:
         "wifi_connections.pcap": connections_scenario,
         "wifi_airtime.pcap": airtime_scenario,
         "wifi_roaming.pcap": roaming_scenario,
+        "wifi_security.pcap": security_scenario,
     }
     for name, scenario in scenarios.items():
         destination = OUTPUT / name

@@ -115,6 +115,7 @@ class WifiFixtureTests(unittest.TestCase):
                 ("SEC-WEP", "00:11:22:33:44:04"),
                 ("SEC-OPEN-NETWORK", "00:11:22:33:44:02"),
                 ("CFG-HIDDEN-SSID", "00:11:22:33:44:03"),
+                ("SEC-NO-PMF", "00:11:22:33:44:03"),
                 ("RF-WEAK-AP-SIGNAL", "00:11:22:33:44:03"),
                 ("RF-WEAK-AP-SIGNAL", "00:11:22:33:44:04"),
             },

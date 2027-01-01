@@ -34,6 +34,7 @@ DEFAULT_THRESHOLDS: Mapping[str, float] = MappingProxyType(
         "slow_client_ratio": 3,
         "slow_roam_ms": 150,
         "ping_pong_seconds": 30,
+        "deauth_flood_per_second": 10,
     }
 )
 
@@ -53,6 +54,7 @@ THRESHOLD_DESCRIPTIONS: Mapping[str, str] = MappingProxyType(
         "slow_client_ratio": "How many times less data per airtime a slow client moves than the channel's other devices.",
         "slow_roam_ms": "Time to move to another AP (authentication through key handshake) that is flagged.",
         "ping_pong_seconds": "Returning to the previous AP within this many seconds counts as ping-pong.",
+        "deauth_flood_per_second": "Deauthentication frames within one second, for one AP, above which a flood is flagged.",
     }
 )
 

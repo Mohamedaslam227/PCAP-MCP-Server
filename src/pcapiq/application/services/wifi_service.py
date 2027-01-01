@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 import sqlite3
 from typing import Any
 
+from pcapiq.application.services.network_security import NetworkSecurity, security_findings
 from pcapiq.application.services.packet_service import normalize_mac
 from pcapiq.application.utils.converters import epoch_to_iso
 from pcapiq.schemas.errors import ValidationError
@@ -173,6 +174,15 @@ def _mfp_label(network: _Network) -> str | None:
     return "optional" if network.mfp_capable else "none"
 
 
+def _security_of(network: _Network) -> str:
+    return security_label(network.privacy, network.rsn_akms, network.wpa_akms)
+
+
+def _average_signal(network: _Network) -> float | None:
+    signals = network.signals
+    return round(sum(signals) / len(signals), 1) if signals else None
+
+
 def _reported_load(network: _Network) -> dict[str, Any] | None:
     """Load the AP advertises in its BSS Load element; None when it sends none."""
     utilizations = [value / 255 * 100 for value in network.channel_utilizations]
@@ -204,6 +214,7 @@ class WifiService:
         capture = self._repository.get(capture_id)
         index = self._index.get(capture)
         low_signal = self._thresholds["low_signal_dbm"]
+        flood = self._thresholds["deauth_flood_per_second"]
 
         with index.connect() as db:
             networks = self._collect_networks(db)
@@ -214,14 +225,10 @@ class WifiService:
             for network in selected:
                 ssid = _most_common(network.any_ssids)
                 hidden = bool(network.beacon_ssids) and not any(network.beacon_ssids)
-                security = security_label(network.privacy, network.rsn_akms, network.wpa_akms)
+                security = _security_of(network)
                 channel = _most_common(network.channels)
                 frequency = _most_common(network.frequencies)
-                average_signal = (
-                    round(sum(network.signals) / len(network.signals), 1)
-                    if network.signals
-                    else None
-                )
+                average_signal = _average_signal(network)
                 results.append(
                     {
                         "bssid": network.bssid,
@@ -255,6 +262,22 @@ class WifiService:
                         db, network, ssid, hidden, security, average_signal, low_signal
                     )
                 )
+            findings.extend(
+                security_findings(
+                    db,
+                    [
+                        NetworkSecurity(
+                            bssid=network.bssid,
+                            ssid=_most_common(network.any_ssids),
+                            security=_security_of(network),
+                            management_frame_protection=_mfp_label(network),
+                            average_signal=_average_signal(network),
+                        )
+                        for network in ordered
+                    ],
+                    flood,
+                )
+            )
 
         return {
             "capture_id": capture.capture_id,
@@ -263,7 +286,7 @@ class WifiService:
             "truncated": len(networks) > limit,
             "networks": results,
             "findings": sort_findings(findings),
-            "thresholds_used": {"low_signal_dbm": low_signal},
+            "thresholds_used": {"low_signal_dbm": low_signal, "deauth_flood_per_second": flood},
         }
 
     def _collect_networks(self, db: sqlite3.Connection) -> dict[str, _Network]:
@@ -666,6 +689,15 @@ class WifiService:
             reasons = sorted(
                 {item["reason_code"] for item in disconnects if item["reason_code"] is not None}
             )
+            reason_text = (
+                "reason code(s) "
+                + ", ".join(
+                    f"{code} ({REASON_CODES.get(code, 'see IEEE 802.11 table 9-49')})"
+                    for code in reasons
+                )
+                if reasons
+                else "the reason is encrypted or was not captured"
+            )
             findings.append(
                 Finding(
                     id="CONN-DISCONNECT",
@@ -674,13 +706,7 @@ class WifiService:
                     else "info",
                     category="connectivity",
                     subject=mac,
-                    title=(
-                        f"Client {mac} was disconnected {len(disconnects)} time(s); reason code(s) "
-                        + ", ".join(
-                            f"{code} ({REASON_CODES.get(code, 'see IEEE 802.11 table 9-49')})"
-                            for code in reasons
-                        )
-                    ),
+                    title=f"Client {mac} was disconnected {len(disconnects)} time(s); {reason_text}",
                     confidence="exact",
                     metrics={"reason_codes": reasons},
                     evidence=evidence_from(

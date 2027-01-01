@@ -19,6 +19,9 @@ parameters may still change, and every change is recorded here.
   method (802.11r, full login, key handshake), handover time, and data gap.
   Flags failed roams, slow roams, and clients bouncing between APs. New
   thresholds: `slow_roam_ms`, `ping_pong_seconds`.
+- `get_wifi_networks` flags deauthentication floods (and whether the signal shows
+  they are forged), one SSID offered with different security, and networks
+  without management frame protection. New threshold: `deauth_flood_per_second`.
 - `get_wifi_networks` reports management frame protection (802.11w),
   802.11r fast roaming support, and the station count and channel utilization
   the AP advertises (BSS Load element).
@@ -39,6 +42,9 @@ parameters may still change, and every change is recorded here.
   earlier traffic, and captures with decryption keys, are decoded as before.
 
 ### Fixed
+
+- Client disconnect findings no longer end in an empty reason when the
+  disconnect frame is encrypted.
 - Time ranges no longer drop a packet captured at exactly the start or end
   time.
 

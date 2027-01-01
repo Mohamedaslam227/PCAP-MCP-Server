@@ -79,3 +79,14 @@ Used by `analyze_roaming`. Network "Campus" (802.1X, 802.11r) has AP
 | 6 | Comes from an AP the capture never heard (`...:03`) | 1 roam, old channel unknown |
 | 7 | Joins the network "Visitors" | not a roam |
 | 8 | Joins the other AP after 31 s of silence | not a roam |
+
+## `wifi_security.pcap`: attacks and the harmless cases next to them
+
+Used by `get_wifi_networks`. BSSIDs are `00:11:22:33:88:0N`, beacons at -62 dBm.
+
+| N | Network | What happens | Expected |
+|---|---|---|---|
+| 1, 2 | Office, WPA2 without 802.11w | 40 deauthentications in the name of N=1 over 2 s, at -30 dBm | `SEC-DEAUTH-FLOOD` (critical, forged), `SEC-NO-PMF` |
+| 3 | Office, open | a rogue copy | `SEC-MIXED-SECURITY` (critical), `SEC-OPEN-NETWORK` |
+| 4, 5 | Home, WPA2/WPA3 and WPA2 | N=5 sends 5 deauthentications | `SEC-MIXED-SECURITY` (info), `SEC-NO-PMF` for N=5, no flood |
+| 6 | Cafe, WPA2/WPA3 | 15 deauthentications within a second at the AP's own signal | `SEC-DEAUTH-FLOOD` (warning) |
