@@ -81,17 +81,24 @@ def radio(channel: int, signal: int, rate: float = 24.0) -> RadioTap:
     )
 
 
-def rsn_psk() -> Dot11EltRSN:
+def rsn_psk(*, mfp_capable: bool = False) -> Dot11EltRSN:
     return Dot11EltRSN(
         akm_suites=[AKMSuite(suite=2)],  # PSK
-        mfp_capable=0,
+        mfp_capable=int(mfp_capable),
         mfp_required=0,
         group_management_cipher_suite=None,
     )
 
 
 def beacon(
-    bssid: str, ssid: bytes, channel: int, signal: int, *, privacy: bool, rsn: bool
+    bssid: str,
+    ssid: bytes,
+    channel: int,
+    signal: int,
+    *,
+    privacy: bool,
+    rsn: bool,
+    enterprise_features: bool = False,
 ) -> object:
     capability = "ESS+privacy" if privacy else "ESS"
     frame = (
@@ -102,8 +109,14 @@ def beacon(
         / Dot11EltRates(rates=[0x8C, 0x12, 0x98, 0x24, 0xB0, 0x48, 0x60, 0x6C])
         / Dot11EltDSSSet(channel=channel)
     )
+    if enterprise_features:
+        # BSS Load: 7 stations, channel utilization 128/255 (50.2%), no admission capacity.
+        frame = frame / Dot11Elt(ID=11, info=struct.pack("<HBH", 7, 128, 0))
     if rsn:
-        frame = frame / rsn_psk()
+        frame = frame / rsn_psk(mfp_capable=enterprise_features)
+    if enterprise_features:
+        # Mobility Domain (802.11r): identifier 0x1234, over-the-air FT.
+        frame = frame / Dot11Elt(ID=54, info=struct.pack("<HB", 0x1234, 0))
     return frame
 
 
@@ -244,7 +257,10 @@ def office_scenario() -> list[object]:
     # Beacons: about 20 per AP over 2 seconds.
     for index in range(20):
         offset = index * 0.1024
-        timeline.add(offset + 0.001, beacon(AP_CORP, b"CorpNet", 36, -50, privacy=True, rsn=True))
+        timeline.add(
+            offset + 0.001,
+            beacon(AP_CORP, b"CorpNet", 36, -50, privacy=True, rsn=True, enterprise_features=True),
+        )
         timeline.add(
             offset + 0.003, beacon(AP_GUEST, b"GuestOpen", 6, -65, privacy=False, rsn=False)
         )

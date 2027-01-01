@@ -21,7 +21,10 @@ python scripts/make_wifi_fixtures.py
 | `00:11:22:33:44:03` | *(hidden)* | 11 | WPA2-Personal (PSK) | -72 dBm | `CFG-HIDDEN-SSID`, `RF-WEAK-AP-SIGNAL` |
 | `00:11:22:33:44:04` | LegacyWEP | 1 | WEP | -83 dBm | `SEC-WEP`, `RF-WEAK-AP-SIGNAL` |
 
-Each AP sends 20 beacons.
+Each AP sends 20 beacons. CorpNet's beacons also advertise optional management
+frame protection, 802.11r (mobility domain `0x1234`), and a BSS Load element
+with 7 stations and channel utilization 128/255 (50.2%). The other networks
+advertise none of these.
 
 | Client | Story | Expected findings |
 |---|---|---|

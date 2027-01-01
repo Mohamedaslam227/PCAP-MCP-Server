@@ -90,6 +90,21 @@ class WifiFixtureTests(unittest.TestCase):
         self.assertEqual(networks["00:11:22:33:44:02"]["security"], "Open")
         self.assertTrue(networks["00:11:22:33:44:03"]["hidden_ssid"])
         self.assertEqual(networks["00:11:22:33:44:04"]["security"], "WEP")
+        corp = networks["00:11:22:33:44:01"]
+        self.assertEqual(corp["management_frame_protection"], "optional")
+        self.assertTrue(corp["fast_transition_80211r"])
+        self.assertEqual(
+            corp["ap_reported_load"],
+            {
+                "maximum_stations": 7,
+                "channel_utilization_percent": {"average": 50.2, "maximum": 50.2},
+            },
+        )
+        hidden = networks["00:11:22:33:44:03"]
+        self.assertEqual(hidden["management_frame_protection"], "none")
+        self.assertFalse(hidden["fast_transition_80211r"])
+        self.assertIsNone(hidden["ap_reported_load"])
+        self.assertIsNone(networks["00:11:22:33:44:02"]["management_frame_protection"])
         ids = {(item["id"], item["subject"]) for item in result["findings"]}
         self.assertEqual(
             ids,
@@ -162,6 +177,19 @@ class WifiFixtureTests(unittest.TestCase):
         result = self.packets.related("office", 12, 5, 50)
         self.assertEqual(result["correlation"]["method"], "wlan.client_bssid")
         self.assertGreater(result["packet_count"], 1)
+
+    def test_index_stores_the_same_summaries_tshark_prints(self) -> None:
+        info = self.tshark.info_column_field()
+        expected = [
+            (int(row["frame.number"]), row[info])
+            for row in self.tshark.iter_fields(self.capture_info, ["frame.number", info])
+        ]
+        with self.wifi._index.get(self.capture_info).connect() as db:
+            stored = [tuple(row) for row in db.execute("SELECT number, info FROM packets")]
+            airtime = db.execute("SELECT COUNT(*) FROM packets WHERE duration_us > 0").fetchone()[0]
+        self.assertEqual(len(stored), 362)
+        self.assertEqual(stored, expected)
+        self.assertEqual(airtime, 362)
 
     def test_index_is_reused(self) -> None:
         self.analysis.overview("office")

@@ -44,7 +44,7 @@ from pcapiq.schemas.models import CaptureInfo
 
 from .fields import INDEX_FIELDS
 
-INDEX_VERSION = 2
+INDEX_VERSION = 3
 BATCH_SIZE = 5000
 INDEXED_COLUMNS = ("bssid", "ta", "ra", "subtype", "time_epoch")
 PURGE_INTERVAL_SECONDS = 3600.0
@@ -261,6 +261,8 @@ class SqliteIndexStore:
                 [name for _, name in extracted],
                 all_occurrences=True,
             ):
+                if not row["frame.number"].isdigit():
+                    continue  # not a packet row; a NULL key would invent a frame number
                 batch.append(tuple(field.convert(row[name]) for field, name in extracted))
                 packet_count += 1
                 if len(batch) >= BATCH_SIZE:

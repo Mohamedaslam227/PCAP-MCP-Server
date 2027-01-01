@@ -118,6 +118,7 @@ INDEX_FIELDS: tuple[IndexField, ...] = (
     IndexField("wlan_radio.noise_dbm", "noise_dbm", "INTEGER", to_int),
     IndexField("wlan_radio.data_rate", "data_rate", "REAL", to_float),
     IndexField("wlan_radio.phy", "phy", "INTEGER", to_int),
+    IndexField("wlan_radio.duration", "duration_us", "INTEGER", to_int),
     IndexField("wlan_radio.11n.mcs_index", "mcs_ht", "INTEGER", to_int),
     IndexField("wlan_radio.11ac.mcs", "mcs_vht", "INTEGER", to_int),
     # wlan_radio.11ax.mcs exists from TShark 4.6; the radiotap field is older.
@@ -150,6 +151,16 @@ INDEX_FIELDS: tuple[IndexField, ...] = (
     IndexField("wlan.rsn.akms.type", "rsn_akms", "TEXT", to_int_list),
     IndexField("wlan.rsn.pcs.type", "rsn_pairwise", "TEXT", to_int_list),
     IndexField("wlan.wfa.ie.wpa.akms.type", "wpa_akms", "TEXT", to_int_list),
+    IndexField("wlan.rsn.capabilities.mfpc", "mfp_capable", "INTEGER", to_bool),
+    IndexField("wlan.rsn.capabilities.mfpr", "mfp_required", "INTEGER", to_bool),
+    IndexField("wlan.mobility_domain.mdid", "mobility_domain", "INTEGER", to_int),
+    IndexField("wlan.fixed.current_ap", "current_ap", "TEXT", to_mac),
+    # BSS Load element: what the AP itself reports
+    IndexField("wlan.qbss.scount", "bss_station_count", "INTEGER", to_int),
+    IndexField("wlan.qbss.cu", "bss_channel_utilization", "INTEGER", to_int),  # 0-255
+    # Authentication
+    IndexField("eap.code", "eap_code", "INTEGER", to_int),
+    IndexField("eap.type", "eap_type", "INTEGER", to_int),
     IndexField("wlan_rsna_eapol.keydes.msgnr", "eapol_msg", "INTEGER", to_int),
     # Network
     IndexField("ip.src", "ip_src", "TEXT", to_text),
@@ -164,6 +175,9 @@ INDEX_FIELDS: tuple[IndexField, ...] = (
     IndexField("dhcp.id", "dhcp_id", "INTEGER", to_int),
     IndexField("dhcp.option.dhcp", "dhcp_type", "INTEGER", to_int),
     IndexField("arp.opcode", "arp_opcode", "INTEGER", to_int),
+    # Wireshark's Info column. Keep this last: it is free text, and the last
+    # column of a row may safely contain the separator.
+    IndexField("_ws.col.info", "info", "TEXT", to_text, fallbacks=("_ws.col.Info",)),
 )
 
 INDEX_COLUMNS = tuple(field.column for field in INDEX_FIELDS)

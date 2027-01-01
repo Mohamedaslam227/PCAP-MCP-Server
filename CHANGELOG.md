@@ -6,6 +6,13 @@ parameters may still change, and every change is recorded here.
 
 ## [Unreleased]
 
+### Added
+- `get_wifi_networks` reports management frame protection (802.11w),
+  802.11r fast roaming support, and the station count and channel utilization
+  the AP advertises (BSS Load element).
+- The capture index stores each packet's Info summary, airtime, EAP, and
+  roaming fields. Existing indexes are rebuilt once.
+
 ### Changed
 - `get_wifi_clients` is much faster on captures with many clients: it reads
   the index a fixed number of times instead of several times per client.

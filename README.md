@@ -95,7 +95,7 @@ default.
 | Toolset | Tools |
 |---|---|
 | `core` (always on) | `load_capture`, `list_loaded_captures`, `unload_capture`, `reload_capture`, `set_decryption_keys`, `get_capture_overview`, `get_capture_metadata`, `get_capture_time_range`, `validate_capture`, `filter_packets`, `dissect_packet` |
-| `wifi` | `get_wifi_networks` (SSID, hidden SSIDs, channel, band, security, beacon signal), `get_wifi_clients` (association, retry rate, signal, 4-way handshake, disconnect reasons) |
+| `wifi` | `get_wifi_networks` (SSID, hidden SSIDs, channel, band, security, 802.11w and 802.11r support, AP-reported load, beacon signal), `get_wifi_clients` (association, retry rate, signal, 4-way handshake, disconnect reasons) |
 | `packets` | `get_packets_by_time_range`, `get_packets_between_frames`, `get_related_packets`, `get_packet_timeline`, `get_flow_packets`, `get_client_packets`, `get_ap_packets`, `get_transaction_packets`, `export_filtered_capture` |
 
 Enable more with `PCAPIQ_TOOLSETS=core,wifi,packets` (or `all`), or the
@@ -165,11 +165,16 @@ min_frames_for_rates = 20   # minimum frames before judging signal or retries
 
 ## Disk usage
 
-The first question about a capture builds a small SQLite index of it
+The first question about a capture builds a SQLite index of it
 (one file per capture, named after it, such as
 `wifi_office-341cb88f96bf996e.sqlite`), so later questions take milliseconds
-instead of decoding the whole capture again. The index is usually a few
-percent of the capture's size. Your capture files are never changed.
+instead of decoding the whole capture again. Expect roughly 350 bytes of index
+per packet, so a capture of many small frames can have an index larger than
+itself. Your capture files are never changed.
+
+The index holds packet metadata and Wireshark's one-line summary of each
+packet, not payloads. For unencrypted traffic, summaries can include DNS names
+and HTTP request paths.
 
 Index files never pile up:
 

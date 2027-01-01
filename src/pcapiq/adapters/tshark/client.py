@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-import csv
 from functools import lru_cache
 import json
 from pathlib import Path
@@ -91,7 +90,9 @@ class TsharkClient:
         ``read_count`` stops TShark after reading that many packets (``-c``),
         which bounds lookups of a known frame number. With
         ``all_occurrences`` repeated fields are comma-joined; otherwise only
-        the first occurrence is returned.
+        the first occurrence is returned. Put a free-text field last: older
+        TShark versions do not escape separators or quotes inside values, so
+        rows are split on tabs only, and only the last value may contain one.
         """
         with decryption_environment(capture.decryption_keys) as (key_args, env):
             command = [self.executable, "-n", *key_args, "-r", "-"]
@@ -109,7 +110,7 @@ class TsharkClient:
                     "-E",
                     "separator=/t",
                     "-E",
-                    "quote=d",
+                    "quote=n",
                     "-E",
                     f"occurrence={'a' if all_occurrences else 'f'}",
                     "-E",
@@ -124,7 +125,8 @@ class TsharkClient:
                 hide_reason=bool(capture.decryption_keys),
             )
             try:
-                for values in csv.reader(lines, delimiter="\t", quotechar='"'):
+                for line in lines:
+                    values = line.rstrip("\n").split("\t", len(fields) - 1)
                     padded = values + [""] * (len(fields) - len(values))
                     yield dict(zip(fields, padded, strict=False))
             finally:

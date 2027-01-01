@@ -9,8 +9,11 @@ def get_wifi_networks(capture_id: str, limit: int = 100) -> dict[str, Any]:
     """Discover Wi-Fi networks (one entry per BSSID) from beacons and probe responses.
 
     Reports SSID (including hidden SSIDs revealed by probe responses), channel,
-    frequency, band, security mode from the RSN/WPA elements, beacon interval,
-    and beacon signal strength at the capture point. Findings flag open, WEP,
+    frequency, band, security mode from the RSN/WPA elements, management frame
+    protection (802.11w/PMF), 802.11r fast roaming support, beacon interval,
+    and beacon signal strength at the capture point. When the AP advertises a
+    BSS Load element, ``ap_reported_load`` gives its own station count and
+    channel utilization; otherwise it is null. Findings flag open, WEP,
     hidden, and weakly received networks; each finding includes a Wireshark
     display filter matching exactly ``evidence.frame_count`` frames. The first
     call on a capture builds a packet index; later calls reuse it.

@@ -153,10 +153,38 @@ class _Network:
     privacy: bool = False
     rsn_akms: set[int] = field(default_factory=set)
     wpa_akms: set[int] = field(default_factory=set)
+    mfp_capable: bool = False
+    mfp_required: bool = False
+    fast_transition: bool = False
+    station_counts: list[int] = field(default_factory=list)
+    channel_utilizations: list[int] = field(default_factory=list)
     beacon_intervals: Counter[int] = field(default_factory=Counter)
     signals: list[int] = field(default_factory=list)
     first_seen: float | None = None
     last_seen: float | None = None
+
+
+def _mfp_label(network: _Network) -> str | None:
+    """Management frame protection (802.11w/PMF); None when the network has no RSN element."""
+    if not network.rsn_akms:
+        return None
+    if network.mfp_required:
+        return "required"
+    return "optional" if network.mfp_capable else "none"
+
+
+def _reported_load(network: _Network) -> dict[str, Any] | None:
+    """Load the AP advertises in its BSS Load element; None when it sends none."""
+    utilizations = [value / 255 * 100 for value in network.channel_utilizations]
+    if not utilizations and not network.station_counts:
+        return None
+    return {
+        "maximum_stations": max(network.station_counts, default=None),
+        "channel_utilization_percent": {
+            "average": round(sum(utilizations) / len(utilizations), 1) if utilizations else None,
+            "maximum": round(max(utilizations), 1) if utilizations else None,
+        },
+    }
 
 
 class WifiService:
@@ -206,6 +234,9 @@ class WifiService:
                         "akm_suites": [
                             AKM_NAMES.get(akm, f"AKM {akm}") for akm in sorted(network.rsn_akms)
                         ],
+                        "management_frame_protection": _mfp_label(network),
+                        "fast_transition_80211r": network.fast_transition,
+                        "ap_reported_load": _reported_load(network),
                         "beacon_count": network.beacon_count,
                         "probe_response_count": network.probe_response_count,
                         "beacon_interval_tu": _most_common(network.beacon_intervals),
@@ -239,7 +270,8 @@ class WifiService:
         networks: dict[str, _Network] = {}
         rows = db.execute(
             "SELECT time_epoch, subtype, bssid, ssid, channel, ds_channel, frequency, signal_dbm, "
-            "privacy, rsn_akms, wpa_akms, beacon_interval FROM packets "
+            "privacy, rsn_akms, wpa_akms, mfp_capable, mfp_required, mobility_domain, "
+            "bss_station_count, bss_channel_utilization, beacon_interval FROM packets "
             "WHERE subtype IN (?, ?) AND bssid IS NOT NULL",
             (SUBTYPE_BEACON, SUBTYPE_PROBE_RESPONSE),
         )
@@ -268,6 +300,13 @@ class WifiService:
             network.privacy = network.privacy or bool(row["privacy"])
             network.rsn_akms |= _int_set(row["rsn_akms"])
             network.wpa_akms |= _int_set(row["wpa_akms"])
+            network.mfp_capable = network.mfp_capable or bool(row["mfp_capable"])
+            network.mfp_required = network.mfp_required or bool(row["mfp_required"])
+            network.fast_transition = network.fast_transition or row["mobility_domain"] is not None
+            if row["bss_station_count"] is not None:
+                network.station_counts.append(row["bss_station_count"])
+            if row["bss_channel_utilization"] is not None:
+                network.channel_utilizations.append(row["bss_channel_utilization"])
             timestamp = row["time_epoch"]
             if timestamp is not None:
                 network.first_seen = (
