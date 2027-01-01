@@ -33,6 +33,7 @@ busy channels, slow roams, and attacks, or all of them in one call.
   the AP advertises (BSS Load element).
 - `benchmarks/`: a script that measures accuracy, speed, and answer size through
   MCP, with the results and a comparison with other servers.
+- Contributing guide, security policy, code of conduct, and issue forms.
 - The capture index stores each packet's Info summary, airtime, EAP, and
   roaming fields. Existing indexes are rebuilt once.
 

@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Mohamedaslam227/pcapiq",
   "title": "PcapIQ - Wi-Fi PCAP Analyzer",
-  "description": "Analyze Wi-Fi and network PCAP files with TShark: networks, clients, RF and security findings",
+  "description": "Diagnose Wi-Fi captures with TShark: failed connections, airtime, roaming, and attacks",
   "version": "0.3.0",
   "repository": {
     "url": "https://github.com/Mohamedaslam227/PCAP-MCP-Server",
