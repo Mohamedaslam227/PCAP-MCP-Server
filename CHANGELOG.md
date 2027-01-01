@@ -4,7 +4,7 @@ All notable changes are listed here. The project follows
 [Semantic Versioning](https://semver.org/). Until 1.0, tool names and
 parameters may still change, and every change is recorded here.
 
-## [Unreleased]
+## [0.3.1] - 2027-01-01
 
 ### Fixed
 - With TShark 4.4, networks using the original WPA were reported as WEP, with a

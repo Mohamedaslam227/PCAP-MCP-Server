@@ -3,7 +3,7 @@
   "name": "io.github.Mohamedaslam227/pcapiq",
   "title": "PcapIQ - Wi-Fi PCAP Analyzer",
   "description": "Diagnose Wi-Fi captures with TShark: failed connections, airtime, roaming, and attacks",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "repository": {
     "url": "https://github.com/Mohamedaslam227/PCAP-MCP-Server",
     "source": "github"
@@ -13,7 +13,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "pcapiq",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

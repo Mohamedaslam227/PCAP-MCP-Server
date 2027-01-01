@@ -15,7 +15,7 @@ corrections are welcome as issues.
 - On Wi-Fi, PcapIQ's first answer was the slowest of the 16 that finished: 5.5 s
   for 75,296 packets. Asked again, it took 0.06 s.
 - The comparison found a bug in PcapIQ 0.3.0. With TShark 4.4 it reports networks
-  that use the original WPA as WEP. That is one of the two Wi-Fi facts it missed.
+  that use the original WPA as WEP. That is one of the two Wi-Fi facts it missed. Fixed in 0.3.1.
 
 ## What was tested
 
