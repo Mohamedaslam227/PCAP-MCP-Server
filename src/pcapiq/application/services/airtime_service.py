@@ -26,7 +26,7 @@ from pcapiq.application.services.wifi_service import (
     is_unicast,
     validate_limit,
 )
-from pcapiq.schemas.findings import Evidence, Finding, sort_findings
+from pcapiq.schemas.findings import Confidence, Evidence, Finding, sort_findings
 from pcapiq.schemas.ports import PacketIndexProvider
 from pcapiq.schemas.repositories import CaptureRepository
 
@@ -73,9 +73,9 @@ class _Channel:
     talkers: dict[str, _Talker] = field(default_factory=dict)
 
     @property
-    def confidence(self) -> str:
+    def confidence(self) -> Confidence:
         """Findings that rest mostly on estimated airtime are less certain."""
-        return "medium" if self.estimated_us * 2 > self.airtime_us else "high"
+        return "heuristic" if self.estimated_us * 2 > self.airtime_us else "high"
 
 
 class AirtimeService:

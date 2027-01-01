@@ -98,7 +98,7 @@ class AirtimeTests(unittest.TestCase):
             for item in findings
             if item["id"] == "AIR-HIGH-UTILIZATION"
         }
-        self.assertEqual(confidence, {"channel 6": "high", "channel 36": "medium"})
+        self.assertEqual(confidence, {"channel 6": "high", "channel 36": "heuristic"})
 
     def test_shares_add_up(self) -> None:
         for channel in self.channels.values():
