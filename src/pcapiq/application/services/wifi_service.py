@@ -65,8 +65,8 @@ REASON_CODES = {
 }
 
 
-def security_label(privacy: bool, rsn_akms: set[int], wpa_akms: set[int]) -> str:
-    """Name the security mode from the capability privacy bit and advertised AKMs."""
+def security_label(privacy: bool, rsn_akms: set[int], wpa: bool) -> str:
+    """Name the security mode from the privacy bit, the RSN AKMs, and any WPA element."""
     if rsn_akms:
         sae = rsn_akms & {8, 9, 24, 25}
         psk = rsn_akms & {2, 4, 6}
@@ -84,7 +84,7 @@ def security_label(privacy: bool, rsn_akms: set[int], wpa_akms: set[int]) -> str
         if psk:
             return "WPA2-Personal (PSK)"
         return "RSN (other AKM)"
-    if wpa_akms:
+    if wpa:
         return "WPA (legacy)"
     if privacy:
         return "WEP"
@@ -153,7 +153,7 @@ class _Network:
     probe_response_count: int = 0
     privacy: bool = False
     rsn_akms: set[int] = field(default_factory=set)
-    wpa_akms: set[int] = field(default_factory=set)
+    wpa: bool = False
     mfp_capable: bool = False
     mfp_required: bool = False
     fast_transition: bool = False
@@ -175,7 +175,7 @@ def _mfp_label(network: _Network) -> str | None:
 
 
 def _security_of(network: _Network) -> str:
-    return security_label(network.privacy, network.rsn_akms, network.wpa_akms)
+    return security_label(network.privacy, network.rsn_akms, network.wpa)
 
 
 def _average_signal(network: _Network) -> float | None:
@@ -293,7 +293,7 @@ class WifiService:
         networks: dict[str, _Network] = {}
         rows = db.execute(
             "SELECT time_epoch, subtype, bssid, ssid, channel, ds_channel, frequency, signal_dbm, "
-            "privacy, rsn_akms, wpa_akms, mfp_capable, mfp_required, mobility_domain, "
+            "privacy, rsn_akms, wpa_version, mfp_capable, mfp_required, mobility_domain, "
             "bss_station_count, bss_channel_utilization, beacon_interval FROM packets "
             "WHERE subtype IN (?, ?) AND bssid IS NOT NULL",
             (SUBTYPE_BEACON, SUBTYPE_PROBE_RESPONSE),
@@ -322,7 +322,7 @@ class WifiService:
                 network.frequencies[row["frequency"]] += 1
             network.privacy = network.privacy or bool(row["privacy"])
             network.rsn_akms |= int_set(row["rsn_akms"])
-            network.wpa_akms |= int_set(row["wpa_akms"])
+            network.wpa |= row["wpa_version"] is not None
             network.mfp_capable = network.mfp_capable or bool(row["mfp_capable"])
             network.mfp_required = network.mfp_required or bool(row["mfp_required"])
             network.fast_transition = network.fast_transition or row["mobility_domain"] is not None

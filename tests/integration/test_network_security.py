@@ -5,6 +5,7 @@ TShark is not installed.
 """
 
 from pathlib import Path
+import struct
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -29,6 +30,14 @@ def tshark_available() -> bool:
         return True
     except DependencyNotFoundError:
         return False
+
+
+def beacon(number: int, ssid: bytes, elements: bytes) -> bytes:
+    """One encrypted network's beacon as a pcap record, with an empty radiotap header."""
+    address = bytes([2, 0, 0, 0, 0, number])
+    frame = bytes.fromhex("0000080000000000") + b"\x80\0\0\0" + b"\xff" * 6 + address * 2 + b"\0\0"
+    frame += bytes(8) + struct.pack("<HH", 100, 0x0011) + bytes([0, len(ssid)]) + ssid + elements
+    return struct.pack("<IIII", 1_734_500_000 + number, 0, len(frame), len(frame)) + frame
 
 
 @unittest.skipUnless(tshark_available(), "TShark is not installed")
@@ -96,6 +105,25 @@ class NetworkSecurityTests(unittest.TestCase):
                 frames = [int(row["frame.number"]) for row in rows]
                 self.assertEqual(len(frames), evidence["frame_count"])
                 self.assertEqual(frames[:5], evidence["example_frames"])
+
+    def test_old_wpa_is_not_called_wep(self) -> None:
+        """TShark 4.4 leaves the WPA key type empty, so it cannot tell the two apart."""
+        wpa = bytes.fromhex("dd160050f20101000050f20201000050f20201000050f202")
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "old.pcap"
+            path.write_bytes(
+                struct.pack("<IHHiIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, 127)
+                + beacon(1, b"OldWPA", wpa)
+                + beacon(2, b"OldWEP", b"")
+            )
+            CaptureService(self.repository, CaptureFileSystem()).load(str(path), "old")
+            result = self.service.networks("old")
+        self.assertEqual(
+            {network["ssid"]: network["security"] for network in result["networks"]},
+            {"OldWPA": "WPA (legacy)", "OldWEP": "WEP"},
+        )
+        wep = [item["subject"] for item in result["findings"] if item["id"] == "SEC-WEP"]
+        self.assertEqual(wep, ["02:00:00:00:00:02"])
 
 
 if __name__ == "__main__":

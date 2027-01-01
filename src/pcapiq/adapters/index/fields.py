@@ -157,7 +157,8 @@ INDEX_FIELDS: tuple[IndexField, ...] = (
     IndexField("wlan.fixed.auth_seq", "auth_seq", "INTEGER", to_int),
     IndexField("wlan.rsn.akms.type", "rsn_akms", "TEXT", to_int_list),
     IndexField("wlan.rsn.pcs.type", "rsn_pairwise", "TEXT", to_int_list),
-    IndexField("wlan.wfa.ie.wpa.akms.type", "wpa_akms", "TEXT", to_int_list),
+    # Says that the WPA element is there. TShark 4.4 leaves its AKM type empty.
+    IndexField("wlan.wfa.ie.wpa.version", "wpa_version", "INTEGER", to_int),
     IndexField("wlan.rsn.capabilities.mfpc", "mfp_capable", "INTEGER", to_bool),
     IndexField("wlan.rsn.capabilities.mfpr", "mfp_required", "INTEGER", to_bool),
     IndexField("wlan.mobility_domain.mdid", "mobility_domain", "INTEGER", to_int),
