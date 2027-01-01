@@ -1,0 +1,828 @@
+{
+ "large_wifi.pcap": {
+  "pcapiq": {
+   "overview": {
+    "first": 5.54,
+    "again": 0.061,
+    "bytes": 576
+   },
+   "problems": {
+    "first": 5.31,
+    "again": 0.896,
+    "bytes": 5825
+   },
+   "filter": {
+    "first": 0.81,
+    "again": 0.288,
+    "bytes": 3160,
+    "right": true
+   }
+  },
+  "wireshark-mcp": {
+   "overview": {
+    "first": 0.91,
+    "again": 0.002,
+    "bytes": 836
+   },
+   "problems": {
+    "first": 4.78,
+    "again": 0.054,
+    "bytes": 3404
+   },
+   "filter": {
+    "first": 1.54,
+    "again": 0.002,
+    "bytes": 2839,
+    "right": true
+   }
+  },
+  "wiremcp": {
+   "overview": {
+    "error": "Error: stdout maxBuffer length exceeded"
+   }
+  },
+  "sharkmcp": {
+   "overview": {
+    "first": 1.7,
+    "again": 0.876,
+    "bytes": 1935
+   },
+   "problems": {
+    "first": 1.72,
+    "again": 0.004,
+    "bytes": 13588
+   },
+   "filter": {
+    "first": 1.78,
+    "again": 0.002,
+    "bytes": 4783,
+    "right": true
+   }
+  },
+  "jayimu-wireshark": {
+   "overview": {
+    "first": 1.03,
+    "again": 1.293,
+    "bytes": 22787
+   },
+   "problems": {
+    "first": 0.37,
+    "again": 0.461,
+    "bytes": 279
+   },
+   "filter": {
+    "first": 0.34,
+    "again": 0.229,
+    "bytes": 278,
+    "right": false
+   }
+  },
+  "mcp-wireshark": {
+   "overview": {
+    "first": 1.0,
+    "again": 0.997,
+    "bytes": 846
+   },
+   "problems": {
+    "first": 0.9,
+    "again": 0.903,
+    "bytes": 29
+   },
+   "filter": {
+    "first": 2.83,
+    "again": 3.177,
+    "bytes": 34892,
+    "right": true
+   }
+  },
+  "mcpcap": {
+   "overview": {
+    "error": "no answer to tools/call in 60 s"
+   },
+   "problems": {
+    "first": 36.39,
+    "again": 39.07,
+    "bytes": 191
+   }
+  },
+  "sharkmcp-ts": {
+   "overview": {
+    "first": 2.67,
+    "again": 1.476,
+    "bytes": 747438
+   },
+   "filter": {
+    "first": 1.43,
+    "again": 1.316,
+    "bytes": 45924,
+    "right": true
+   }
+  },
+  "agupta-wireshark": {
+   "overview": {
+    "first": 1.01,
+    "again": 1.092,
+    "bytes": 785
+   },
+   "problems": {
+    "first": 0.77,
+    "again": 0.991,
+    "bytes": 184
+   },
+   "filter": {
+    "first": 2.73,
+    "again": 3.178,
+    "bytes": 140072,
+    "right": true
+   }
+  },
+  "awslabs-pcap-analyzer": {
+   "overview": {
+    "first": 0.72,
+    "again": 0.707,
+    "bytes": 963
+   },
+   "problems": {
+    "first": 0.75,
+    "again": 0.796,
+    "bytes": 287
+   },
+   "filter": {
+    "first": 0.16,
+    "again": 0.163,
+    "bytes": 263,
+    "right": false
+   }
+  },
+  "mixelpixx-wireshark": {
+   "overview": {
+    "first": 2.12,
+    "again": 1.698,
+    "bytes": 1514
+   },
+   "filter": {
+    "first": 0.12,
+    "again": 0.125,
+    "bytes": 106,
+    "right": false
+   }
+  },
+  "joas-wireshark": {
+   "overview": {
+    "first": 0.93,
+    "again": 0.921,
+    "bytes": 794
+   },
+   "problems": {
+    "first": 0.71,
+    "again": 0.706,
+    "bytes": 147
+   },
+   "filter": {
+    "first": 0.12,
+    "again": 0.123,
+    "bytes": 0,
+    "right": false
+   }
+  },
+  "tshark-mcp": {
+   "overview": {
+    "first": 1.12,
+    "again": 0.003,
+    "bytes": 1463
+   },
+   "problems": {
+    "first": 7.8,
+    "again": 1.542,
+    "bytes": 3025
+   }
+  },
+  "pcapwhy": {
+   "overview": {
+    "first": 0.02,
+    "again": 0.001,
+    "bytes": 415
+   },
+   "problems": {
+    "first": 0.01,
+    "again": 0.0,
+    "bytes": 17
+   },
+   "filter": {
+    "error": "unknown field 'wlan.fc.type_subtype'"
+   }
+  },
+  "pcapport": {
+   "overview": {
+    "first": 0.11,
+    "again": 0.077,
+    "bytes": 324
+   },
+   "problems": {
+    "first": 0.09,
+    "again": 0.065,
+    "bytes": 213
+   }
+  },
+  "magbum-wireshark": {
+   "overview": {
+    "first": 0.98,
+    "again": 0.003,
+    "bytes": 610
+   },
+   "problems": {
+    "first": 1.01,
+    "again": 0.013,
+    "bytes": 206
+   },
+   "filter": {
+    "first": 0.21,
+    "again": 0.217,
+    "bytes": 3625,
+    "right": true
+   }
+  },
+  "jiadewoer-pcap": {
+   "overview": {
+    "first": 0.92,
+    "again": 0.923,
+    "bytes": 2414
+   },
+   "problems": {
+    "first": 1.07,
+    "again": 1.225,
+    "bytes": 434
+   },
+   "filter": {
+    "first": 0.0,
+    "again": 0.002,
+    "bytes": 298,
+    "right": false
+   }
+  },
+  "sharkpipe": {
+   "overview": {
+    "first": 1.13,
+    "again": 6.206,
+    "bytes": 178
+   },
+   "problems": {
+    "first": 1.63,
+    "again": 2.09,
+    "bytes": 139
+   },
+   "filter": {
+    "error": "error: statement 2 (filter): unknown field: wlan.fc.type_subtype (unknown protocol 'wlan'; run inspect(\"protocols\") for supported protocols)"
+   }
+  }
+ },
+ "large_ip.pcap": {
+  "pcapiq": {
+   "overview": {
+    "first": 3.49,
+    "again": 0.067,
+    "bytes": 563
+   },
+   "problems": {
+    "first": 3.05,
+    "again": 0.022,
+    "bytes": 321
+   },
+   "filter": {
+    "first": 0.53,
+    "again": 0.118,
+    "bytes": 3476,
+    "right": true
+   }
+  },
+  "wireshark-mcp": {
+   "overview": {
+    "first": 0.72,
+    "again": 0.002,
+    "bytes": 1085
+   },
+   "problems": {
+    "first": 3.76,
+    "again": 0.059,
+    "bytes": 4230
+   },
+   "filter": {
+    "first": 1.28,
+    "again": 0.006,
+    "bytes": 2986,
+    "right": true
+   }
+  },
+  "wiremcp": {
+   "overview": {
+    "error": "Error: stdout maxBuffer length exceeded"
+   }
+  },
+  "sharkmcp": {
+   "overview": {
+    "first": 1.22,
+    "again": 0.493,
+    "bytes": 2653
+   },
+   "problems": {
+    "first": 1.26,
+    "again": 0.003,
+    "bytes": 15051
+   },
+   "filter": {
+    "first": 1.2,
+    "again": 0.003,
+    "bytes": 5759,
+    "right": true
+   }
+  },
+  "jayimu-wireshark": {
+   "overview": {
+    "first": 1.14,
+    "again": 1.091,
+    "bytes": 3544618
+   },
+   "problems": {
+    "first": 0.95,
+    "again": 0.868,
+    "bytes": 2428565
+   },
+   "filter": {
+    "first": 0.29,
+    "again": 0.289,
+    "bytes": 21836,
+    "right": true
+   }
+  },
+  "mcp-wireshark": {
+   "overview": {
+    "first": 0.89,
+    "again": 0.84,
+    "bytes": 1089
+   },
+   "problems": {
+    "first": 0.74,
+    "again": 0.769,
+    "bytes": 179
+   },
+   "filter": {
+    "first": 7.11,
+    "again": 5.672,
+    "bytes": 26190,
+    "right": true
+   }
+  },
+  "mcpcap": {
+   "overview": {
+    "first": 10.27,
+    "again": 11.554,
+    "bytes": 393
+   },
+   "problems": {
+    "first": 14.82,
+    "again": 13.772,
+    "bytes": 583189
+   }
+  },
+  "sharkmcp-ts": {
+   "overview": {
+    "first": 1.49,
+    "again": 1.101,
+    "bytes": 739422
+   },
+   "filter": {
+    "first": 1.16,
+    "again": 1.078,
+    "bytes": 744138,
+    "right": true
+   }
+  },
+  "agupta-wireshark": {
+   "overview": {
+    "first": 0.75,
+    "again": 0.74,
+    "bytes": 1030
+   },
+   "problems": {
+    "first": 0.85,
+    "again": 0.738,
+    "bytes": 6286
+   },
+   "filter": {
+    "first": 3.43,
+    "again": 3.543,
+    "bytes": 86811,
+    "right": true
+   }
+  },
+  "awslabs-pcap-analyzer": {
+   "overview": {
+    "first": 0.8,
+    "again": 0.917,
+    "bytes": 2401302
+   },
+   "problems": {
+    "first": 0.74,
+    "again": 0.747,
+    "bytes": 6455
+   },
+   "filter": {
+    "first": 0.25,
+    "again": 0.153,
+    "bytes": 941,
+    "right": true
+   }
+  },
+  "mixelpixx-wireshark": {
+   "overview": {
+    "first": 2.72,
+    "again": 2.33,
+    "bytes": 1944343
+   },
+   "filter": {
+    "first": 0.19,
+    "again": 0.175,
+    "bytes": 23671,
+    "right": true
+   }
+  },
+  "joas-wireshark": {
+   "overview": {
+    "first": 0.93,
+    "again": 0.857,
+    "bytes": 1039
+   },
+   "problems": {
+    "first": 0.79,
+    "again": 0.733,
+    "bytes": 6249
+   },
+   "filter": {
+    "first": 0.14,
+    "again": 0.142,
+    "bytes": 457,
+    "right": true
+   }
+  },
+  "tshark-mcp": {
+   "overview": {
+    "first": 0.87,
+    "again": 0.003,
+    "bytes": 1594
+   },
+   "problems": {
+    "first": 34.33,
+    "again": 13.896,
+    "bytes": 8030
+   }
+  },
+  "pcapwhy": {
+   "overview": {
+    "first": 0.16,
+    "again": 0.018,
+    "bytes": 3929
+   },
+   "problems": {
+    "first": 0.12,
+    "again": 0.001,
+    "bytes": 3873
+   },
+   "filter": {
+    "first": 0.17,
+    "again": 0.046,
+    "bytes": 2262,
+    "right": true
+   }
+  },
+  "pcapport": {
+   "overview": {
+    "first": 0.37,
+    "again": 0.366,
+    "bytes": 312
+   },
+   "problems": {
+    "first": 0.43,
+    "again": 0.379,
+    "bytes": 233
+   }
+  },
+  "magbum-wireshark": {
+   "overview": {
+    "first": 1.16,
+    "again": 0.003,
+    "bytes": 834
+   },
+   "problems": {
+    "first": 1.21,
+    "again": 0.069,
+    "bytes": 659
+   },
+   "filter": {
+    "first": 0.18,
+    "again": 0.148,
+    "bytes": 3749,
+    "right": true
+   }
+  },
+  "jiadewoer-pcap": {
+   "overview": {
+    "first": 0.93,
+    "again": 0.949,
+    "bytes": 3031
+   },
+   "problems": {
+    "first": 1.28,
+    "again": 1.176,
+    "bytes": 1306
+   },
+   "filter": {
+    "first": 1.4,
+    "again": 1.594,
+    "bytes": 41150,
+    "right": true
+   }
+  },
+  "sharkpipe": {
+   "overview": {
+    "error": "stopped: "
+   },
+   "problems": {
+    "error": "stopped: "
+   },
+   "filter": {
+    "error": "error: statement 2 (filter): unknown field: tcp.flags.reset (did you mean tcp.flags.rst?)"
+   }
+  }
+ },
+ "real_wifi.pcapng": {
+  "pcapiq": {
+   "overview": {
+    "first": 7.87,
+    "again": 0.162,
+    "bytes": 590
+   },
+   "problems": {
+    "first": 6.48,
+    "again": 0.408,
+    "bytes": 2162
+   },
+   "filter": {
+    "first": 0.71,
+    "again": 0.19,
+    "bytes": 4452,
+    "right": true
+   }
+  },
+  "wireshark-mcp": {
+   "overview": {
+    "first": 1.0,
+    "again": 0.003,
+    "bytes": 1266
+   },
+   "problems": {
+    "first": 5.07,
+    "again": 0.13,
+    "bytes": 7828
+   },
+   "filter": {
+    "first": 1.38,
+    "again": 0.004,
+    "bytes": 3460,
+    "right": true
+   }
+  },
+  "wiremcp": {
+   "overview": {
+    "error": "Error: stdout maxBuffer length exceeded"
+   }
+  },
+  "sharkmcp": {
+   "overview": {
+    "first": 1.65,
+    "again": 0.917,
+    "bytes": 3392
+   },
+   "problems": {
+    "first": 1.5,
+    "again": 0.003,
+    "bytes": 23260
+   },
+   "filter": {
+    "first": 3.22,
+    "again": 0.007,
+    "bytes": 6292,
+    "right": true
+   }
+  },
+  "jayimu-wireshark": {
+   "overview": {
+    "first": 6.27,
+    "again": 4.701,
+    "bytes": 9430
+   },
+   "problems": {
+    "first": 1.39,
+    "again": 1.45,
+    "bytes": 2225777
+   },
+   "filter": {
+    "first": 0.26,
+    "again": 0.269,
+    "bytes": 278,
+    "right": false
+   }
+  },
+  "mcp-wireshark": {
+   "overview": {
+    "first": 1.58,
+    "again": 1.196,
+    "bytes": 1270
+   },
+   "problems": {
+    "first": 2.49,
+    "again": 1.687,
+    "bytes": 1700
+   },
+   "filter": {
+    "first": 5.98,
+    "again": 4.772,
+    "bytes": 87118,
+    "right": true
+   }
+  },
+  "mcpcap": {
+   "overview": {
+    "error": "no answer to tools/call in 45 s"
+   },
+   "problems": {
+    "error": "no answer to tools/call in 45 s"
+   }
+  },
+  "sharkmcp-ts": {
+   "overview": {
+    "first": 3.51,
+    "again": 1.375,
+    "bytes": 738493
+   },
+   "filter": {
+    "first": 1.29,
+    "again": 1.292,
+    "bytes": 215235,
+    "right": true
+   }
+  },
+  "agupta-wireshark": {
+   "overview": {
+    "first": 0.98,
+    "again": 0.999,
+    "bytes": 1208
+   },
+   "problems": {
+    "first": 0.8,
+    "again": 0.881,
+    "bytes": 3854
+   },
+   "filter": {
+    "first": 4.89,
+    "again": 5.336,
+    "bytes": 415918,
+    "right": true
+   }
+  },
+  "awslabs-pcap-analyzer": {
+   "overview": {
+    "first": 1.01,
+    "again": 0.761,
+    "bytes": 3590
+   },
+   "problems": {
+    "first": 0.67,
+    "again": 0.718,
+    "bytes": 4004
+   },
+   "filter": {
+    "first": 0.13,
+    "again": 0.155,
+    "bytes": 256,
+    "right": false
+   }
+  },
+  "mixelpixx-wireshark": {
+   "overview": {
+    "first": 1.69,
+    "again": 2.025,
+    "bytes": 3821
+   },
+   "filter": {
+    "first": 0.14,
+    "again": 0.131,
+    "bytes": 107,
+    "right": false
+   }
+  },
+  "joas-wireshark": {
+   "overview": {
+    "first": 1.28,
+    "again": 1.077,
+    "bytes": 1217
+   },
+   "problems": {
+    "first": 0.83,
+    "again": 0.811,
+    "bytes": 3817
+   },
+   "filter": {
+    "first": 0.13,
+    "again": 0.189,
+    "bytes": 0,
+    "right": false
+   }
+  },
+  "tshark-mcp": {
+   "overview": {
+    "first": 1.23,
+    "again": 0.159,
+    "bytes": 1931
+   },
+   "problems": {
+    "first": 16.57,
+    "again": 4.427,
+    "bytes": 6071
+   }
+  },
+  "pcapwhy": {
+   "overview": {
+    "first": 0.04,
+    "again": 0.001,
+    "bytes": 414
+   },
+   "problems": {
+    "first": 0.04,
+    "again": 0.001,
+    "bytes": 17
+   },
+   "filter": {
+    "error": "unknown field 'wlan.fc.retry'"
+   }
+  },
+  "pcapport": {
+   "overview": {
+    "error": "Invalid PCAP magic (0a 0d 0d 0a): not a libpcap capture file (bad magic)"
+   },
+   "problems": {
+    "error": "Invalid PCAP magic (0a 0d 0d 0a): not a libpcap capture file (bad magic)"
+   }
+  },
+  "magbum-wireshark": {
+   "overview": {
+    "first": 0.88,
+    "again": 0.002,
+    "bytes": 986
+   },
+   "problems": {
+    "first": 1.13,
+    "again": 0.025,
+    "bytes": 5285
+   },
+   "filter": {
+    "first": 0.16,
+    "again": 0.138,
+    "bytes": 4291,
+    "right": true
+   }
+  },
+  "jiadewoer-pcap": {
+   "overview": {
+    "first": 0.97,
+    "again": 1.024,
+    "bytes": 3757
+   },
+   "problems": {
+    "first": 1.18,
+    "again": 1.2,
+    "bytes": 1171
+   },
+   "filter": {
+    "first": 0.0,
+    "again": 0.002,
+    "bytes": 298,
+    "right": false
+   }
+  },
+  "sharkpipe": {
+   "overview": {
+    "first": 3.93,
+    "again": 9.848,
+    "bytes": 178
+   },
+   "problems": {
+    "first": 6.82,
+    "again": 5.687,
+    "bytes": 139
+   },
+   "filter": {
+    "error": "error: statement 2 (filter): unknown field: wlan.fc.retry (unknown protocol 'wlan'; run inspect(\"protocols\") for supported protocols)"
+   }
+  }
+ }
+}
