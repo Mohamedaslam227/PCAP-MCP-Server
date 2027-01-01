@@ -1,0 +1,33 @@
+name: Crash or setup problem
+description: The server does not start, a tool returns an error, or something hangs
+labels: ["bug"]
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: What you asked, which tool ran, and the error code and message.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `uvx pcapiq doctor`
+      description: Remove your user name from the paths if you like.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: MCP client
+      placeholder: VS Code, Cursor, ...
+  - type: input
+    id: size
+    attributes:
+      label: Capture size
+      placeholder: 70 MB, 52,000 packets

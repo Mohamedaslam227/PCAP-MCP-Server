@@ -1,0 +1,23 @@
+name: Feature request
+description: A question about a capture that PcapIQ cannot answer yet
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: What do you want to find out from a capture?
+      description: The question matters more than the tool. For example, "why does this phone drop off after sleeping?"
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you answer it today?
+      description: Wireshark filters, graphs, or frames you look at.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I have a capture I am allowed to share
+        - label: I would like to work on this
