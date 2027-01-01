@@ -109,3 +109,31 @@ def analyze_channel_airtime(capture_id: str, limit: int = 10) -> dict[str, Any]:
         and the thresholds applied.
     """
     return container().airtime.analyze(capture_id, limit)
+
+
+def analyze_roaming(
+    capture_id: str, client_mac: str | None = None, limit: int = 50
+) -> dict[str, Any]:
+    """Find every roam between access points and say which were slow or failed.
+
+    Use this when calls drop or connections stall while people move around. A roam
+    is a client moving to another AP of the same network. Each one reports the
+    APs and channels, how the client authenticated (802.11r, full 802.1X login,
+    4-way handshake), how long the handover took, and the gap in its data.
+    Findings flag failed roams, roams slow enough to interrupt a call, and
+    clients that bounce between two APs.
+
+    ``data_gap_ms`` includes any time the client had nothing to send. Roams to a
+    channel that was not captured are not visible; see ``coverage_note``. For the
+    step-by-step view of one client use ``diagnose_client_connection``.
+
+    Args:
+        capture_id: ID of a currently loaded capture.
+        client_mac: Only this client. All clients when omitted.
+        limit: Maximum roams and clients listed, 1 to 1000. Findings cover all roams.
+
+    Returns:
+        Roams in time order, a summary per client, and findings with Wireshark
+        display filters and the thresholds applied.
+    """
+    return container().roaming.analyze(capture_id, client_mac, limit)

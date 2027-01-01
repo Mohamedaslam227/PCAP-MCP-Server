@@ -36,6 +36,8 @@ from scapy.all import (  # type: ignore[import-untyped]
     Dot11EltRSN,
     Dot11ProbeReq,
     Dot11ProbeResp,
+    Dot11ReassoReq,
+    Dot11ReassoResp,
     RadioTap,
     Raw,
     wrpcap,
@@ -54,7 +56,7 @@ CLIENT_GOOD = "aa:aa:aa:00:00:01"
 CLIENT_WEAK = "aa:aa:aa:00:00:02"
 CLIENT_BADPSK = "aa:aa:aa:00:00:03"
 
-CHANNEL_FREQ = {1: 2412, 6: 2437, 11: 2462, 36: 5180}
+CHANNEL_FREQ = {1: 2412, 6: 2437, 11: 2462, 36: 5180, 40: 5200}
 
 
 class Timeline:
@@ -344,6 +346,7 @@ AP_OPEN = "00:11:22:33:55:02"  # Guest, open, channel 6
 AP_SAE = "00:11:22:33:55:03"  # Home3, WPA3-Personal, channel 11
 AP_PSK = "00:11:22:33:55:04"  # HomePSK, WPA2-PSK, channel 1
 EAP_PEAP = 25
+MOBILITY_DOMAIN = Dot11Elt(ID=54, info=struct.pack("<HB", 0x1234, 0))  # 802.11r
 
 
 def rsn(akm: int) -> Dot11EltRSN:
@@ -444,6 +447,33 @@ class Exchange:
         body = struct.pack("<H", 19) + bytes(96) if sequence == 1 else bytes(34)
         frame = Dot11Auth(algo=3, seqnum=sequence, status=status) / Raw(body)
         self.management(at, 11, frame, from_ap=from_ap)
+
+    def reassociate(self, at: float, ssid: bytes, old: str, status: int = 0) -> None:
+        request = (
+            Dot11ReassoReq(cap="ESS", listen_interval=10, current_AP=old)
+            / Dot11Elt(ID="SSID", info=ssid)
+            / MOBILITY_DOMAIN
+        )
+        self.management(at, 2, request, from_ap=False)
+        answer = Dot11ReassoResp(cap="ESS", status=status, AID=1)
+        self.management(at + 0.003, 3, answer, from_ap=True)
+
+    def fast_transition(self, at: float, ssid: bytes, old: str) -> None:
+        """802.11r over the air: two authentication frames, then a reassociation. 23 ms."""
+        self.management(at, 11, Dot11Auth(algo=2, seqnum=1, status=0), from_ap=False)
+        self.management(at + 0.01, 11, Dot11Auth(algo=2, seqnum=2, status=0), from_ap=True)
+        self.reassociate(at + 0.02, ssid, old)
+
+    def encrypted_traffic(self, at: float) -> None:
+        header = Dot11(
+            type=2,
+            subtype=0,
+            FCfield="to_DS+protected",
+            addr1=self.bssid,
+            addr2=self.client,
+            addr3=self.bssid,
+        )
+        self.timeline.add(at, radio(self.channel, -55) / header / Raw(b"x" * 100))
 
     def traffic(self, at: float) -> None:
         body = (
@@ -610,12 +640,85 @@ def airtime_scenario() -> list[object]:
     return timeline.sorted_frames()
 
 
+# ------------------------------------------------------------------ roaming scenario
+CAMPUS = ("00:11:22:33:77:01", "00:11:22:33:77:02")  # Campus, 802.1X + 802.11r, 36 and 40
+CAMPUS_UNHEARD = "00:11:22:33:77:03"  # never sends a captured frame
+OTHER_NETWORK = "00:11:22:33:77:f0"  # Visitors, channel 40
+
+
+def roaming_scenario() -> list[object]:
+    """One client per kind of roam, and two that change AP without roaming."""
+    timeline = Timeline()
+    for bssid, ssid, channel in (
+        (CAMPUS[0], b"Campus", 36),
+        (CAMPUS[1], b"Campus", 40),
+        (OTHER_NETWORK, b"Visitors", 40),
+    ):
+        for index in range(20):
+            frame = beacon(bssid, ssid, channel, -50, privacy=True, rsn=False) / rsn(1)
+            if ssid == b"Campus":
+                frame = frame / MOBILITY_DOMAIN
+            timeline.add(index * 2.0 + channel * 0.0001 + (ssid != b"Campus") * 0.001, frame)
+
+    def link(number: int, bssid: str) -> Exchange:
+        channel = 36 if bssid == CAMPUS[0] else 40
+        return Exchange(timeline, f"da:da:da:00:00:{number:02x}", bssid, channel)
+
+    # 1: an 802.11r roam. Last data 10 ms before it, first data 27 ms after its end.
+    link(1, CAMPUS[0]).encrypted_traffic(0.99)
+    link(1, CAMPUS[1]).fast_transition(1.0, b"Campus", CAMPUS[0])
+    link(1, CAMPUS[1]).encrypted_traffic(1.05)
+
+    # 2: the same roam with a full 802.1X login; each RADIUS round trip takes 200 ms.
+    link(2, CAMPUS[0]).encrypted_traffic(1.95)
+    roam = link(2, CAMPUS[1])
+    roam.authenticate(2.0)
+    roam.reassociate(2.01, b"Campus", CAMPUS[0])
+    roam.handshake(roam.peap(2.02, 0.2, 3) + 0.002)
+    roam.encrypted_traffic(3.0)
+
+    # 3: the new AP is full (status 17).
+    link(3, CAMPUS[0]).encrypted_traffic(3.0)
+    link(3, CAMPUS[1]).authenticate(3.1)
+    link(3, CAMPUS[1]).reassociate(3.11, b"Campus", CAMPUS[0], status=17)
+    link(3, CAMPUS[0]).encrypted_traffic(3.2)
+
+    # 4: bounces between the two APs: three roams that undo the one before.
+    link(4, CAMPUS[0]).encrypted_traffic(4.0)
+    for index in range(4):
+        old, new = CAMPUS[index % 2], CAMPUS[(index + 1) % 2]
+        link(4, new).fast_transition(5.0 + index * 3, b"Campus", old)
+        link(4, new).encrypted_traffic(5.1 + index * 3)
+
+    # 5: the capture missed the handshake; only the data shows the roam.
+    link(5, CAMPUS[0]).encrypted_traffic(6.0)
+    link(5, CAMPUS[1]).encrypted_traffic(6.5)
+
+    # 6: arrives from an AP this capture never heard.
+    link(6, CAMPUS[0]).fast_transition(7.0, b"Campus", CAMPUS_UNHEARD)
+
+    # 7: joins a different network, which is not a roam.
+    link(7, CAMPUS[0]).encrypted_traffic(8.0)
+    link(7, OTHER_NETWORK).authenticate(8.1)
+    link(7, OTHER_NETWORK).associate(8.11, b"Visitors")
+    link(7, OTHER_NETWORK).handshake(8.12)
+
+    # 8: comes back 31 seconds later, which is a new connection, not a roam.
+    link(8, CAMPUS[0]).encrypted_traffic(1.0)
+    link(8, CAMPUS[1]).authenticate(32.0)
+    link(8, CAMPUS[1]).associate(32.01, b"Campus")
+    link(8, CAMPUS[1]).handshake(32.02)
+    link(8, CAMPUS[1]).encrypted_traffic(32.1)
+    return timeline.sorted_frames()
+
+
 def main() -> int:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     scenarios = {
         "wifi_office.pcap": office_scenario,
         "wifi_connections.pcap": connections_scenario,
         "wifi_airtime.pcap": airtime_scenario,
+        "wifi_roaming.pcap": roaming_scenario,
     }
     for name, scenario in scenarios.items():
         destination = OUTPUT / name

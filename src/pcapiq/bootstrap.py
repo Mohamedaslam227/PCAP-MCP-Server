@@ -16,6 +16,7 @@ from pcapiq.application.services.capture_service import CaptureService
 from pcapiq.application.services.connection_service import ConnectionService
 from pcapiq.application.services.export_service import ExportService
 from pcapiq.application.services.packet_service import PacketService
+from pcapiq.application.services.roaming_service import RoamingService
 from pcapiq.application.services.wifi_service import WifiService
 from pcapiq.config.settings import Settings
 from pcapiq.config.thresholds import load_thresholds
@@ -32,6 +33,7 @@ class Container:
     wifi: WifiService
     connection: ConnectionService
     airtime: AirtimeService
+    roaming: RoamingService
 
 
 @cache
@@ -58,4 +60,5 @@ def container() -> Container:
         wifi=WifiService(repository, index, thresholds),
         connection=ConnectionService(repository, index, thresholds),
         airtime=AirtimeService(repository, index, thresholds),
+        roaming=RoamingService(repository, index, thresholds),
     )

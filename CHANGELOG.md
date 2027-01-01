@@ -15,6 +15,10 @@ parameters may still change, and every change is recorded here.
   networks use the airtime, and how much goes to beacons, retransmissions, and
   slow clients, with configurable thresholds. Airtime of Wi-Fi 6 and newer
   frames, which TShark does not compute, is estimated and labelled as such.
+- `analyze_roaming`: every client move between APs of a network, with the
+  method (802.11r, full login, key handshake), handover time, and data gap.
+  Flags failed roams, slow roams, and clients bouncing between APs. New
+  thresholds: `slow_roam_ms`, `ping_pong_seconds`.
 - `get_wifi_networks` reports management frame protection (802.11w),
   802.11r fast roaming support, and the station count and channel utilization
   the AP advertises (BSS Load element).

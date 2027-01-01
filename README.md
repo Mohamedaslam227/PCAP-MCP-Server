@@ -97,7 +97,7 @@ default.
 | Toolset | Tools |
 |---|---|
 | `core` (always on) | `load_capture`, `list_loaded_captures`, `unload_capture`, `reload_capture`, `set_decryption_keys`, `get_capture_overview`, `get_capture_metadata`, `get_capture_time_range`, `validate_capture`, `filter_packets`, `dissect_packet` |
-| `wifi` | `get_wifi_networks` (SSID, hidden SSIDs, channel, band, security, 802.11w and 802.11r support, AP-reported load, beacon signal), `get_wifi_clients` (association, retry rate, signal, 4-way handshake, disconnect reasons), `diagnose_client_connection` (each connection attempt step by step, with timing and the likely cause of a failure), `analyze_channel_airtime` (how full each channel is and who uses it) |
+| `wifi` | `get_wifi_networks` (SSID, hidden SSIDs, channel, band, security, 802.11w and 802.11r support, AP-reported load, beacon signal), `get_wifi_clients` (association, retry rate, signal, 4-way handshake, disconnect reasons), `diagnose_client_connection` (each connection attempt step by step, with timing and the likely cause of a failure), `analyze_channel_airtime` (how full each channel is and who uses it), `analyze_roaming` (every move between APs, how long it took, and why it was slow or failed) |
 | `packets` | `get_packets_by_time_range`, `get_packets_between_frames`, `get_related_packets`, `get_packet_timeline`, `get_flow_packets`, `get_client_packets`, `get_ap_packets`, `get_transaction_packets`, `export_filtered_capture` |
 
 Enable more with `PCAPIQ_TOOLSETS=core,wifi,packets` (or `all`), or the
@@ -170,6 +170,8 @@ high_beacon_airtime = 0.10  # channel time used by beacons and probe responses
 high_retry_airtime = 0.20   # data airtime spent on retransmissions
 slow_client_airtime = 0.20  # share of data airtime before a client is "slow"
 slow_client_ratio = 3       # ...and how many times less efficient than the others
+slow_roam_ms = 150          # time to move to another AP that is flagged
+ping_pong_seconds = 30      # returning to the previous AP within this is ping-pong
 ```
 
 ## Disk usage

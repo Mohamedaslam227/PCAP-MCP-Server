@@ -112,7 +112,7 @@ STEP_FILTERS = {
 
 
 @dataclass
-class _Attempt:
+class Attempt:
     bssid: str | None
     frames: dict[str, list[sqlite3.Row]] = field(
         default_factory=lambda: {name: [] for name in STEP_FILTERS}
@@ -143,7 +143,7 @@ class _Step:
         if not self.frames:
             return None
         end = self.completed_by or self.frames[-1]
-        return _milliseconds(self.frames[0], end)
+        return milliseconds(self.frames[0], end)
 
     def to_dict(self, origin: float) -> dict[str, Any]:
         first = self.frames[0] if self.frames else None
@@ -180,14 +180,16 @@ class ConnectionService:
             found = db.execute(
                 f"SELECT 1 FROM packets WHERE {INVOLVES_MAC} LIMIT 1", (mac,)
             ).fetchone()
-            attempts = _split_attempts(mac, _connection_rows(db, mac))
-            security = {bssid: _security(db, bssid) for bssid in {item.bssid for item in attempts}}
+            attempts = split_attempts(mac, _connection_rows(db, mac))
+            security = {
+                bssid: advertised_security(db, bssid) for bssid in {item.bssid for item in attempts}
+            }
             results, findings = [], []
             outcomes = {"connected": 0, "failed": 0, "incomplete": 0}
             for number, attempt in enumerate(attempts, start=1):
                 following = attempts[number] if number < len(attempts) else None
-                attempt.first_data = _first_data(db, mac, attempt, following)
-                result, finding = _judge(
+                attempt.first_data = first_data_frame(db, mac, attempt, following)
+                result, finding = judge_attempt(
                     mac, number, attempt, security[attempt.bssid], following is None, slow_ms
                 )
                 outcomes[result["outcome"]] += 1
@@ -234,9 +236,9 @@ def _step_of(row: sqlite3.Row) -> str | None:
     return "dhcp" if row["dhcp_type"] is not None else None
 
 
-def _split_attempts(mac: str, rows: Sequence[sqlite3.Row]) -> list[_Attempt]:
-    attempts: list[_Attempt] = []
-    current: _Attempt | None = None
+def split_attempts(mac: str, rows: Sequence[sqlite3.Row]) -> list[Attempt]:
+    attempts: list[Attempt] = []
+    current: Attempt | None = None
     for row in rows:
         step = _step_of(row)
         if step is None:  # deauthentication or disassociation
@@ -245,13 +247,13 @@ def _split_attempts(mac: str, rows: Sequence[sqlite3.Row]) -> list[_Attempt]:
                 current = None
             continue
         if current is None or _starts_attempt(mac, current, step, row):
-            current = _Attempt(bssid=row["bssid"])
+            current = Attempt(bssid=row["bssid"])
             attempts.append(current)
         current.frames[step].append(row)
     return attempts
 
 
-def _starts_attempt(mac: str, current: _Attempt, step: str, row: sqlite3.Row) -> bool:
+def _starts_attempt(mac: str, current: Attempt, step: str, row: sqlite3.Row) -> bool:
     if step not in ("authentication", "association"):
         return False
     if row["bssid"] != current.bssid:
@@ -270,7 +272,7 @@ def _starts_attempt(mac: str, current: _Attempt, step: str, row: sqlite3.Row) ->
     return answered or any(name != "association" for name in later)
 
 
-def _security(
+def advertised_security(
     db: sqlite3.Connection, bssid: str | None
 ) -> tuple[bool | None, set[int], str | None]:
     """(needs a key handshake, AKM suites, SSID) as advertised by the AP; None when unknown."""
@@ -285,8 +287,8 @@ def _security(
     return keyed, akms, next((row["ssid"] for row in rows if row["ssid"]), None)
 
 
-def _first_data(
-    db: sqlite3.Connection, mac: str, attempt: _Attempt, following: _Attempt | None
+def first_data_frame(
+    db: sqlite3.Connection, mac: str, attempt: Attempt, following: Attempt | None
 ) -> sqlite3.Row | None:
     """The client's first ordinary data frame after the last connection step."""
     ends = [row["number"] for row in (attempt.disconnect,) if row is not None]
@@ -302,10 +304,10 @@ def _first_data(
 
 
 # --------------------------------------------------------------------- judging steps
-def _judge(
+def judge_attempt(
     mac: str,
     number: int,
-    attempt: _Attempt,
+    attempt: Attempt,
     security: tuple[bool | None, set[int], str | None],
     is_last: bool,
     slow_ms: float,
@@ -350,7 +352,7 @@ def _judge(
     total_ms = None
     if outcome == "connected":
         ends = [step.completed_by or step.frames[-1] for step in steps] or [frames[0]]
-        total_ms = _milliseconds(frames[0], max(ends, key=lambda row: row["number"]))
+        total_ms = milliseconds(frames[0], max(ends, key=lambda row: row["number"]))
     slowest = max(steps, key=lambda step: step.duration_ms() or 0, default=None)
     disconnect = attempt.disconnect
     result = {
@@ -418,7 +420,7 @@ def _judge(
     return result, findings
 
 
-def _accept_what_later_steps_prove(steps: list[_Step], attempt: _Attempt) -> None:
+def _accept_what_later_steps_prove(steps: list[_Step], attempt: Attempt) -> None:
     """A later step proves an earlier one finished, even if the capture missed its last frame."""
     order = list(STEP_FILTERS)
     proven_by_data = attempt.first_data is not None and attempt.first_data["protected"]
@@ -598,5 +600,5 @@ STEP_JUDGES: dict[str, Callable[[str, list[sqlite3.Row], set[int]], _Step]] = {
 }
 
 
-def _milliseconds(first: sqlite3.Row, last: sqlite3.Row) -> float:
+def milliseconds(first: sqlite3.Row, last: sqlite3.Row) -> float:
     return round((last["time_epoch"] - first["time_epoch"]) * 1000, 1)

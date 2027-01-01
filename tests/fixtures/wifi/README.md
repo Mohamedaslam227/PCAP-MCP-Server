@@ -62,3 +62,20 @@ Used by `analyze_channel_airtime`. Three seconds.
   more than half full (`AIR-HIGH-UTILIZATION`).
 - Channel 36 has one network, a Wi-Fi 6 client `ca:ca:ca:00:00:03` (100 frames
   at 114.7 Mbps, whose airtime TShark does not compute), and no findings.
+
+## `wifi_roaming.pcap`: one client per kind of roam
+
+Used by `analyze_roaming`. Network "Campus" (802.1X, 802.11r) has AP
+`00:11:22:33:77:01` on channel 36 and AP `...:02` on channel 40. Clients are
+`da:da:da:00:00:0N`.
+
+| N | What happens | Expected |
+|---|---|---|
+| 1 | 802.11r roam | 23 ms handover, 60 ms data gap |
+| 2 | Full 802.1X login, 200 ms per RADIUS round trip | `ROAM-SLOW`, 653 ms |
+| 3 | New AP answers status 17 (full) | `ROAM-FAILED` at `association` |
+| 4 | Roams there and back twice | 4 roams, 3 returns: `ROAM-PING-PONG` |
+| 5 | Data moves to the other AP, handshake not captured | 1 roam, no handover time |
+| 6 | Comes from an AP the capture never heard (`...:03`) | 1 roam, old channel unknown |
+| 7 | Joins the network "Visitors" | not a roam |
+| 8 | Joins the other AP after 31 s of silence | not a roam |

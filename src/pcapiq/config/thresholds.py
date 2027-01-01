@@ -32,6 +32,8 @@ DEFAULT_THRESHOLDS: Mapping[str, float] = MappingProxyType(
         "high_retry_airtime": 0.20,
         "slow_client_airtime": 0.20,
         "slow_client_ratio": 3,
+        "slow_roam_ms": 150,
+        "ping_pong_seconds": 30,
     }
 )
 
@@ -49,6 +51,8 @@ THRESHOLD_DESCRIPTIONS: Mapping[str, str] = MappingProxyType(
         "high_retry_airtime": "Fraction of a channel's data airtime spent on retransmissions that is flagged.",
         "slow_client_airtime": "Share of a channel's data airtime a client must exceed to be called slow.",
         "slow_client_ratio": "How many times less data per airtime a slow client moves than the channel's other devices.",
+        "slow_roam_ms": "Time to move to another AP (authentication through key handshake) that is flagged.",
+        "ping_pong_seconds": "Returning to the previous AP within this many seconds counts as ping-pong.",
     }
 )
 
