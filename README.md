@@ -14,13 +14,16 @@ Every finding comes with a **Wireshark display filter and example frame
 numbers**, so you can check each claim in Wireshark.
 
 ```text
-You:  Load C:\captures\office.pcapng and tell me which clients are struggling.
+You:  Load C:\captures\office.pcapng. What is wrong with the Wi-Fi?
 
-AI:   aa:aa:aa:00:00:02 retransmits 29% of its data frames (threshold 10%)
+AI:   The most serious problem for users: aa:aa:aa:00:00:03 cannot join CorpNet.
+      The AP does not accept message 2 of the 4-way handshake, which usually
+      means a wrong passphrase.
+
+      Also, aa:aa:aa:00:00:02 retransmits 29% of its data frames (threshold 10%)
       and is received at -78 dBm. Evidence: 30 frames matching
       wlan.ta == aa:aa:aa:00:00:02 && wlan.fc.type == 2 && wlan.fc.retry == 1
-      (e.g. frames 49, 54, 58). The AP then deauthenticated it with
-      reason 4 (inactivity).
+      (e.g. frames 49, 54, 58).
 ```
 
 ## Requirements
@@ -77,8 +80,7 @@ on Windows or `which uvx` on macOS and Linux).
 Give the assistant an absolute path to a `.pcap` or `.pcapng` file:
 
 ```text
-Load C:\captures\office.pcapng, list the Wi-Fi networks and their security,
-then find clients with weak signal, high retries, or failed handshakes.
+Load C:\captures\office.pcapng and tell me what is wrong with the Wi-Fi.
 ```
 
 The assistant calls `load_capture` first. The capture ID defaults to the file
@@ -97,8 +99,19 @@ default.
 | Toolset | Tools |
 |---|---|
 | `core` (always on) | `load_capture`, `list_loaded_captures`, `unload_capture`, `reload_capture`, `set_decryption_keys`, `get_capture_overview`, `get_capture_metadata`, `get_capture_time_range`, `validate_capture`, `filter_packets`, `dissect_packet` |
-| `wifi` | `diagnose_capture` (start here: every check in one call, worst problem first), `get_wifi_networks` (SSID, hidden SSIDs, channel, band, security, 802.11w and 802.11r support, AP-reported load, beacon signal; flags deauthentication floods, mixed security on one SSID, and missing 802.11w), `get_wifi_clients` (association, retry rate, signal, 4-way handshake, disconnect reasons), `diagnose_client_connection` (each connection attempt step by step, with timing and the likely cause of a failure), `analyze_channel_airtime` (how full each channel is and who uses it), `analyze_roaming` (every move between APs, how long it took, and why it was slow or failed) |
+| `wifi` | `diagnose_capture`, `diagnose_client_connection`, `get_wifi_networks`, `get_wifi_clients`, `analyze_channel_airtime`, `analyze_roaming` |
 | `packets` | `get_packets_by_time_range`, `get_packets_between_frames`, `get_related_packets`, `get_packet_timeline`, `get_flow_packets`, `get_client_packets`, `get_ap_packets`, `get_transaction_packets`, `export_filtered_capture` |
+
+What the Wi-Fi tools answer:
+
+| Question | Tool | What it reports |
+|---|---|---|
+| What is wrong? | `diagnose_capture` | Every check below in one call, worst problem first, and what the capture cannot show |
+| Why can't this client connect? | `diagnose_client_connection` | Each attempt step by step (authentication, association, 802.1X, key handshake, DHCP), with timing and the likely cause of a failure |
+| Why is the Wi-Fi slow? | `analyze_channel_airtime` | How full each channel is, who uses it, and how much goes to beacons, retransmissions, and slow clients |
+| Why do calls drop while moving? | `analyze_roaming` | Every move between APs, how long it took, and why it was slow or failed |
+| Is the network secure? | `get_wifi_networks` | SSIDs, channels, security, 802.11w and 802.11r support, AP-reported load; flags floods of forged disconnects, a rogue AP without encryption, WEP, and open networks |
+| Which clients have a bad link? | `get_wifi_clients` | Association, retry rate, signal, handshakes, and disconnect reasons |
 
 Enable more with `PCAPIQ_TOOLSETS=core,wifi,packets` (or `all`), or the
 `--toolsets` option. `uvx pcapiq --list-toolsets` prints the current
@@ -225,8 +238,8 @@ uv run ruff check src tests scripts
 ```
 
 The repository's `.vscode/mcp.json` runs the working copy with every
-toolset. Integration tests use the synthetic capture described in
-[tests/fixtures/wifi/README.md](tests/fixtures/wifi/README.md); regenerate it
+toolset. Integration tests use the synthetic captures described in
+[tests/fixtures/wifi/README.md](tests/fixtures/wifi/README.md); regenerate them
 with `python scripts/make_wifi_fixtures.py`. Manual testing steps are in
 [docs/MCP_TESTING.md](docs/MCP_TESTING.md).
 
@@ -235,7 +248,7 @@ with `python scripts/make_wifi_fixtures.py`. Manual testing steps are in
 1. Update the version in `pyproject.toml` and in both places in
    `server.json`, then add a `CHANGELOG.md` section.
 2. Run `python scripts/check_release.py`.
-3. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
+3. Tag and push: `git tag v0.3.0 && git push origin v0.3.0`.
 
 The release workflow builds the package and publishes it to PyPI (trusted
 publishing). It then publishes `server.json` to the MCP Registry (GitHub OIDC)

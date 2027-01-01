@@ -4,7 +4,10 @@ All notable changes are listed here. The project follows
 [Semantic Versioning](https://semver.org/). Until 1.0, tool names and
 parameters may still change, and every change is recorded here.
 
-## [Unreleased]
+## [0.3.0] - 2027-01-04
+
+Explains why Wi-Fi is bad, not only what is in the capture: failed connections,
+busy channels, slow roams, and attacks, or all of them in one call.
 
 ### Added
 - `diagnose_capture`: runs every Wi-Fi check in one call, groups findings with the
@@ -45,7 +48,6 @@ parameters may still change, and every change is recorded here.
   earlier traffic, and captures with decryption keys, are decoded as before.
 
 ### Fixed
-
 - Client disconnect findings no longer end in an empty reason when the
   disconnect frame is encrypted.
 - Time ranges no longer drop a packet captured at exactly the start or end
