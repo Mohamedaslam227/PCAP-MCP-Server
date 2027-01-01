@@ -109,7 +109,7 @@ the index, which stores more.
 
 ## Other MCP servers for packet captures
 
-We read the source of eight public servers on 2027-01-01, at the commits listed.
+We read the source of ten public servers on 2027-01-01, at the commits listed.
 **We did not run them**, so there are no timings of them here. Corrections are
 welcome as issues.
 
@@ -124,6 +124,8 @@ welcome as issues.
 | [mcpcap](https://github.com/mcpcap/mcpcap) `0b7af6b` | DNS, DHCP, ICMP, TCP | None found | TCP analysis |
 | [WireMCP](https://github.com/0xKoda/WireMCP) `7f45f8b` | Live traffic | None found | Live capture |
 | [wlanpi-mcp](https://github.com/WLAN-Pi/wlanpi-mcp) `1db9784` | Controlling a WLAN Pi | None found (it captures live and decodes beacons and frames) | Live Wi-Fi scanning, on its own hardware |
+| [pcapwhy](https://github.com/mikamika06/pcapwhy) `ea28350` | Why TCP, DNS, and application traffic fails | No: 802.11 captures are not supported | Root causes on IP networks, needs no TShark, measured with an AI model |
+| [pcapport](https://github.com/CloudCorpRecords/pcapport) `788aeab` | DNS, DHCP, ICMP, TCP, SIP | No: reads Ethernet and raw IP captures | SIP calls, needs no TShark |
 
 A general server can still show Wi-Fi frames if the assistant writes the right
 display filter. What PcapIQ adds is the diagnosis.
@@ -134,6 +136,25 @@ Wireshark-MCP also has an index and
 uses about 350 bytes per packet, because it stores the Wi-Fi fields and
 Wireshark's summary line. The captures and machines differ, so compare the times
 with care.
+
+### Where they are published
+
+Checked on 2027-01-01. "Registry" is the official
+[MCP Registry](https://registry.modelcontextprotocol.io).
+
+| Server | Install from | Registry | License |
+|---|---|---|---|
+| **PcapIQ** | [PyPI](https://pypi.org/project/pcapiq/) | Yes | MIT |
+| Wireshark-MCP | [PyPI](https://pypi.org/project/wireshark-mcp/), container image | Yes | MIT |
+| sample-pcap-analyzer-mcp | [PyPI](https://pypi.org/project/awslabs.pcap-analyzer-mcp-server/) | Not found | MIT-0 |
+| tshark-mcp | [PyPI](https://pypi.org/project/tshark-mcp-server/) | Yes | MIT |
+| SharkMCP | Source | Not found | MIT |
+| mcp-wireshark | [PyPI](https://pypi.org/project/mcp-wireshark/) | Not found | MIT |
+| mcpcap | [PyPI](https://pypi.org/project/mcpcap/), container image | Yes | MIT |
+| WireMCP | Source | Not found | MIT |
+| wlanpi-mcp | Debian package for the WLAN Pi | Not found | BSD-3-Clause |
+| pcapwhy | GitHub releases (one binary) | Yes | MIT |
+| pcapport | [npm](https://www.npmjs.com/package/@reneturcios/pcapport), container image | Yes | MIT |
 
 **Choose something else** if you need TLS, VoIP, or telecom analysis, live
 capture, or intrusion detection on a wired network. PcapIQ does not do these.
@@ -150,7 +171,7 @@ capture, or intrusion detection on a wired network. PcapIQ does not do these.
   pattern elsewhere, not the same numbers.
 - Everything was measured with TShark 4.6.8 on Windows.
 - No AI model was involved. This measures the tools, not how well an assistant
-  uses them.
+  uses them. (pcapwhy publishes a test of that kind for its own tools.)
 
 ## Options
 
