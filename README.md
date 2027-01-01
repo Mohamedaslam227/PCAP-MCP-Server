@@ -97,7 +97,7 @@ default.
 | Toolset | Tools |
 |---|---|
 | `core` (always on) | `load_capture`, `list_loaded_captures`, `unload_capture`, `reload_capture`, `set_decryption_keys`, `get_capture_overview`, `get_capture_metadata`, `get_capture_time_range`, `validate_capture`, `filter_packets`, `dissect_packet` |
-| `wifi` | `get_wifi_networks` (SSID, hidden SSIDs, channel, band, security, 802.11w and 802.11r support, AP-reported load, beacon signal), `get_wifi_clients` (association, retry rate, signal, 4-way handshake, disconnect reasons) |
+| `wifi` | `get_wifi_networks` (SSID, hidden SSIDs, channel, band, security, 802.11w and 802.11r support, AP-reported load, beacon signal), `get_wifi_clients` (association, retry rate, signal, 4-way handshake, disconnect reasons), `diagnose_client_connection` (each connection attempt step by step, with timing and the likely cause of a failure) |
 | `packets` | `get_packets_by_time_range`, `get_packets_between_frames`, `get_related_packets`, `get_packet_timeline`, `get_flow_packets`, `get_client_packets`, `get_ap_packets`, `get_transaction_packets`, `export_filtered_capture` |
 
 Enable more with `PCAPIQ_TOOLSETS=core,wifi,packets` (or `all`), or the
@@ -163,6 +163,7 @@ very_low_signal_dbm = -80   # ...and is critical below this
 high_retry_rate = 0.10      # data-frame retry fraction flagged
 very_high_retry_rate = 0.25 # ...and critical above this
 min_frames_for_rates = 20   # minimum frames before judging signal or retries
+slow_connection_ms = 2000   # time to join a network that is flagged
 ```
 
 ## Disk usage

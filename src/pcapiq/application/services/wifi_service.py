@@ -106,7 +106,7 @@ def is_unicast(mac: str | None) -> bool:
     return bool(mac) and mac != BROADCAST and int(mac[:2], 16) & 1 == 0  # type: ignore[index]
 
 
-def _int_set(value: str | None) -> set[int]:
+def int_set(value: str | None) -> set[int]:
     return {int(part) for part in value.split(",") if part} if value else set()
 
 
@@ -120,10 +120,10 @@ def _evidence(
     rows = db.execute(
         f"SELECT number FROM packets WHERE {where} ORDER BY number", params
     ).fetchall()
-    return _evidence_from(display_filter, rows)
+    return evidence_from(display_filter, rows)
 
 
-def _evidence_from(display_filter: str, rows: Sequence[sqlite3.Row]) -> Evidence:
+def evidence_from(display_filter: str, rows: Sequence[sqlite3.Row]) -> Evidence:
     """Evidence from rows already read, in frame order, with ``number`` first."""
     return Evidence(
         display_filter=display_filter,
@@ -200,7 +200,7 @@ class WifiService:
 
     # ------------------------------------------------------------------ networks
     def networks(self, capture_id: str, limit: int = 100) -> dict[str, Any]:
-        _validate_limit(limit)
+        validate_limit(limit)
         capture = self._repository.get(capture_id)
         index = self._index.get(capture)
         low_signal = self._thresholds["low_signal_dbm"]
@@ -298,8 +298,8 @@ class WifiService:
             if row["frequency"] is not None:
                 network.frequencies[row["frequency"]] += 1
             network.privacy = network.privacy or bool(row["privacy"])
-            network.rsn_akms |= _int_set(row["rsn_akms"])
-            network.wpa_akms |= _int_set(row["wpa_akms"])
+            network.rsn_akms |= int_set(row["rsn_akms"])
+            network.wpa_akms |= int_set(row["wpa_akms"])
             network.mfp_capable = network.mfp_capable or bool(row["mfp_capable"])
             network.mfp_required = network.mfp_required or bool(row["mfp_required"])
             network.fast_transition = network.fast_transition or row["mobility_domain"] is not None
@@ -399,7 +399,7 @@ class WifiService:
 
     # ------------------------------------------------------------------- clients
     def clients(self, capture_id: str, bssid: str = "", limit: int = 100) -> dict[str, Any]:
-        _validate_limit(limit)
+        validate_limit(limit)
         bssid_filter = normalize_mac(bssid, "bssid") if bssid.strip() else None
         capture = self._repository.get(capture_id)
         index = self._index.get(capture)
@@ -656,7 +656,7 @@ class WifiService:
                     ),
                     confidence="high" if timeout else "heuristic",
                     metrics={"messages_seen": handshake},
-                    evidence=_evidence_from(
+                    evidence=evidence_from(
                         f"wlan_rsna_eapol.keydes.msgnr && wlan.addr == {mac}", events.handshake
                     ),
                 )
@@ -683,7 +683,7 @@ class WifiService:
                     ),
                     confidence="exact",
                     metrics={"reason_codes": reasons},
-                    evidence=_evidence_from(
+                    evidence=evidence_from(
                         f"(wlan.fc.type_subtype == 0x000c || wlan.fc.type_subtype == 0x000a) && wlan.addr == {mac}",
                         events.disconnects,
                     ),
@@ -706,7 +706,7 @@ class WifiService:
                         )
                     ),
                     confidence="exact",
-                    evidence=_evidence_from(
+                    evidence=evidence_from(
                         "(wlan.fc.type_subtype == 0x000b || wlan.fc.type_subtype == 0x0001 || "
                         f"wlan.fc.type_subtype == 0x0003) && wlan.fixed.status_code != 0 && wlan.addr == {mac}",
                         events.failures,
@@ -716,6 +716,6 @@ class WifiService:
         return client, findings
 
 
-def _validate_limit(limit: int) -> None:
+def validate_limit(limit: int) -> None:
     if limit < 1 or limit > 1000:
         raise ValidationError("limit must be between 1 and 1000")

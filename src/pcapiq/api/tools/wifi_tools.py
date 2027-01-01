@@ -1,4 +1,4 @@
-"""Wi-Fi discovery MCP tools."""
+"""Wi-Fi discovery and diagnosis MCP tools."""
 
 from typing import Any
 
@@ -50,3 +50,33 @@ def get_wifi_clients(capture_id: str, bssid: str = "", limit: int = 100) -> dict
         evidence, and the thresholds applied.
     """
     return container().wifi.clients(capture_id, bssid, limit)
+
+
+def diagnose_client_connection(capture_id: str, client_mac: str, limit: int = 20) -> dict[str, Any]:
+    """Explain why a Wi-Fi client could not connect, or what made connecting slow.
+
+    Splits the capture into this client's connection attempts and follows each
+    one step by step: authentication, association, 802.1X/EAP, 4-way key
+    handshake, DHCP, and first data. Every step has a status, duration, and
+    frame numbers, and failures have a plain-language diagnosis, such as a
+    wrong passphrase, a RADIUS rejection, a full AP, or no DHCP answer. For
+    802.1X it separates time spent waiting on the network (AP and RADIUS) from
+    time waiting on the client. Use ``get_wifi_clients`` first to find the MAC.
+
+    DHCP is only visible on open networks or after ``set_decryption_keys``. A
+    step marked ``inferred`` had frames missing from the capture, but later
+    frames show it finished. The capture shows only the channel it was taken
+    on, so a missing answer can also mean the answer was not captured.
+
+    Args:
+        capture_id: ID of a currently loaded capture.
+        client_mac: Client MAC address such as ``aa:bb:cc:dd:ee:ff``.
+        limit: Maximum attempts to describe, 1 to 1000. Outcome counts always
+            cover every attempt.
+
+    Returns:
+        Attempt count, connected/failed/incomplete totals, each attempt with
+        its steps, diagnosis, timing and disconnect reason, and findings with
+        Wireshark display filters.
+    """
+    return container().connection.diagnose(capture_id, client_mac, limit)

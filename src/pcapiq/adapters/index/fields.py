@@ -153,6 +153,7 @@ INDEX_FIELDS: tuple[IndexField, ...] = (
     IndexField("wlan.fixed.status_code", "status_code", "INTEGER", to_int),
     IndexField("wlan.fixed.reason_code", "reason_code", "INTEGER", to_int),
     IndexField("wlan.fixed.auth.alg", "auth_alg", "INTEGER", to_int),
+    IndexField("wlan.fixed.auth_seq", "auth_seq", "INTEGER", to_int),
     IndexField("wlan.rsn.akms.type", "rsn_akms", "TEXT", to_int_list),
     IndexField("wlan.rsn.pcs.type", "rsn_pairwise", "TEXT", to_int_list),
     IndexField("wlan.wfa.ie.wpa.akms.type", "wpa_akms", "TEXT", to_int_list),

@@ -12,6 +12,7 @@ from pcapiq.adapters.tshark import TsharkClient
 from pcapiq.adapters.tshark.runner import ProcessRunner
 from pcapiq.application.services.analysis_service import AnalysisService
 from pcapiq.application.services.capture_service import CaptureService
+from pcapiq.application.services.connection_service import ConnectionService
 from pcapiq.application.services.export_service import ExportService
 from pcapiq.application.services.packet_service import PacketService
 from pcapiq.application.services.wifi_service import WifiService
@@ -28,6 +29,7 @@ class Container:
     analysis: AnalysisService
     export: ExportService
     wifi: WifiService
+    connection: ConnectionService
 
 
 @cache
@@ -52,4 +54,5 @@ def container() -> Container:
         analysis=AnalysisService(repository, tshark, index),
         export=ExportService(repository, file_system, tshark),
         wifi=WifiService(repository, index, thresholds),
+        connection=ConnectionService(repository, index, thresholds),
     )

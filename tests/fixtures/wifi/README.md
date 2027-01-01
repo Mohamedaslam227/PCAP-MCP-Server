@@ -34,3 +34,18 @@ advertise none of these.
 
 The EAPOL frames are structurally valid, but they carry placeholder nonces and
 MICs, so the capture can't be decrypted.
+
+## `wifi_connections.pcap`: one client per connection outcome
+
+Used by `diagnose_client_connection`. Clients are `ba:ba:ba:00:00:0N`.
+
+| N | Network | Story | Expected |
+|---|---|---|---|
+| 1 | CorpSecure (802.1X) | PEAP succeeds, but each of three RADIUS round trips takes 900 ms | connected, `CONN-SLOW-JOIN` on `eap` |
+| 2 | CorpSecure (802.1X) | EAP-Failure, then deauthentication reason 23 | failed at `eap` |
+| 3 | HomePSK (WPA2) | Association refused with status 17 (AP full) | failed at `association` |
+| 4 | Home3 (WPA3) | SAE confirm sent three times, never accepted | failed at `authentication` |
+| 5 | Guest (open) | Three DHCP Discovers, no answer | failed at `dhcp` |
+| 6 | Guest (open) | Full DHCP exchange with broadcast answers, then traffic | connected |
+| 7 | HomePSK (WPA2) | Three authentication requests, no answer | failed at `authentication` |
+| 8 | HomePSK (WPA2) | M1/M2 twice, deauthentication reason 15; then a full join | attempt 1 failed at `key_handshake`, attempt 2 connected |

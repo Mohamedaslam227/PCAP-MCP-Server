@@ -7,6 +7,10 @@ parameters may still change, and every change is recorded here.
 ## [Unreleased]
 
 ### Added
+- `diagnose_client_connection`: follows one client through every connection
+  attempt (authentication, association, 802.1X, key handshake, DHCP, first
+  data), times each step, and explains which step failed or was slow. New
+  threshold: `slow_connection_ms`.
 - `get_wifi_networks` reports management frame protection (802.11w),
   802.11r fast roaming support, and the station count and channel utilization
   the AP advertises (BSS Load element).

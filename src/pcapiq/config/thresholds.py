@@ -25,6 +25,7 @@ DEFAULT_THRESHOLDS: Mapping[str, float] = MappingProxyType(
         "high_retry_rate": 0.10,
         "very_high_retry_rate": 0.25,
         "min_frames_for_rates": 20,
+        "slow_connection_ms": 2000,
     }
 )
 
@@ -35,6 +36,7 @@ THRESHOLD_DESCRIPTIONS: Mapping[str, str] = MappingProxyType(
         "high_retry_rate": "Fraction of data frames with the retry bit set that is flagged.",
         "very_high_retry_rate": "Retry fraction above which a retry finding is critical.",
         "min_frames_for_rates": "Minimum frames before signal or retry rates are judged.",
+        "slow_connection_ms": "Time to join a network (authentication through DHCP) that is flagged.",
     }
 )
 
