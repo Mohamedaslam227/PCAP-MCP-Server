@@ -19,19 +19,34 @@ frame during a login, no longer make a healthy network look broken.
   rests on too few frames, and when encryption hides IP addresses.
 - `get_wifi_clients` reports `retry_rate_at_least`, the lowest retry rate the
   captured frames allow with 95% confidence.
+- `file_problem` in the overview, metadata, time range, and validation results says
+  when a file is cut short or damaged, and how much of it was read.
 - `benchmarks/cuts.py` cuts healthy captures in 4,006 ways and counts false alarms.
 
 ### Changed
 - Retries are flagged, or called critical, only when `retry_rate_at_least` is above
   the threshold. Before, 3 retries in 20 frames raised a warning. In small
   captures some findings that were critical are now warnings.
-- The capture index stores ARP senders. Existing indexes are rebuilt once.
+- `load_capture` reads a file again when it has changed (`reloaded`), and refuses an
+  ID that already stands for another file. Before, it silently kept the first file.
+- The capture index stores ARP senders and damaged frames. Existing indexes are rebuilt once.
 
 ### Fixed
 - A capture that stopped during a healthy login was reported as a wrong passphrase,
   an untrusted certificate, or a silent server. It is now `incomplete`.
 - One missed handshake frame was reported as an unfinished handshake, although the
   client was connected.
+- Logins are judged correctly when only the client or only the AP was heard, when
+  two adapters heard the same frames or had slightly different clocks, when frames
+  are out of order, and when the clock was set back.
+- A file that ends in the middle of a packet, as after an interrupted recording,
+  failed in every tool. Everything before the break is now used.
+- Frames that the radio marked as damaged invented networks and clients with
+  garbled addresses. They now count as airtime only.
+- In captures with shortened packets, protected networks were reported as open or
+  WEP. Their security is now `Unknown (beacons cut short)`.
+- Very large packet or stream numbers, and filters with a NUL character, returned
+  an internal error instead of an explanation.
 
 ## [0.3.1] - 2027-01-01
 
