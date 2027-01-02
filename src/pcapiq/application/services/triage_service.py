@@ -156,7 +156,13 @@ class TriageService:
         if encrypted and not addresses:
             limits.append(
                 "The data is encrypted, so IP addresses and DHCP could not be checked. "
-                "set_decryption_keys makes them readable if you have the network's passphrase."
+                + (
+                    "The decryption keys did not open it: the passphrase or network name is wrong, "
+                    "or the capture misses the clients' key handshakes."
+                    if capture.decryption_keys
+                    else "set_decryption_keys makes them readable if you have the network's "
+                    "passphrase."
+                )
             )
         return {
             **base,

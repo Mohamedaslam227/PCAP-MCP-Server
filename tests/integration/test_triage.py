@@ -148,6 +148,15 @@ class TriageTests(unittest.TestCase):
         self.assertEqual((len(result["problems"]), result["truncated"]), (2, True))
         self.assertGreater(result["problem_count"], 2)
 
+    def test_encrypted_data_is_explained(self) -> None:
+        self.assertIn("set_decryption_keys makes them readable", str(self.results["roaming"]))
+        self.captures.load(str(FIXTURES / "wifi_roaming.pcap"), "wrong key")
+        self.captures.set_decryption_keys(
+            "wrong key", [{"key_type": "wpa-pwd", "value": "not the passphrase"}]
+        )
+        limits = str(self.service.diagnose("wrong key")["limits"])
+        self.assertIn("The decryption keys did not open it", limits)
+
     def test_capture_without_wifi_says_so(self) -> None:
         # One Ethernet frame: an ARP request.
         frame = bytes.fromhex("ffffffffffff020000000001080600010800060400010200000000010a000001")
