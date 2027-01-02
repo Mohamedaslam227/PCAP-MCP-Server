@@ -459,10 +459,10 @@ def _returns(roams: Sequence[_Roam], seconds: float) -> list[_Roam]:
 
 
 def _join_evidence(roam: _Roam) -> Evidence:
-    first, last = roam.frames[0], max(roam.frames, key=lambda row: row["number"])
+    numbers = [row["number"] for row in roam.frames]
     return evidence_from(
         f"wlan.addr == {roam.client} && wlan.bssid == {roam.target} && {JOIN_FRAMES} && "
-        f"frame.number >= {first['number']} && frame.number <= {last['number']}",
+        f"frame.number >= {min(numbers)} && frame.number <= {max(numbers)}",
         sorted(roam.frames, key=lambda row: row["number"]),
     )
 

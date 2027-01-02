@@ -61,6 +61,13 @@ def garbled(packet: bytes) -> bytes:
     return packet[:8] + struct.pack("<II", len(content), len(content)) + content
 
 
+def block(kind: int, content: bytes) -> bytes:
+    """A pcapng block. Both ends carry its length, a multiple of four."""
+    content += bytes(-len(content) % 4)
+    size = struct.pack("<I", len(content) + 12)
+    return struct.pack("<I", kind) + size + content + size
+
+
 @unittest.skipUnless(tshark_available(), "TShark is not installed")
 class IncompleteFileTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -83,10 +90,13 @@ class IncompleteFileTests(unittest.TestCase):
         )
         self.analysis = AnalysisService(self.repository, self.tshark, self.index)
 
-    def load(self, content: bytes) -> None:
-        path = self.folder / "capture.pcap"
+    def load(self, content: bytes, suffix: str = ".pcap") -> None:
+        path = self.folder / f"capture{suffix}"
         path.write_bytes(content)
-        CaptureService(self.repository, self.files).load(str(path), "x")
+        captures = CaptureService(self.repository, self.files)
+        if any(item.capture_id == "x" for item in self.repository.list_all()):
+            captures.unload("x")
+        captures.load(str(path), "x")
 
     def count(self, display_filter: str) -> int:
         command = [find_tshark(), "-n", "-r", str(self.folder / "capture.pcap"), "-Y"]
@@ -180,6 +190,29 @@ class IncompleteFileTests(unittest.TestCase):
             with self.subTest(finding=item["id"], subject=item["subject"]):
                 evidence = item["evidence"]
                 self.assertEqual(self.count(evidence["display_filter"]), evidence["frame_count"])
+
+    def test_frames_out_of_order_keep_the_evidence_exact(self) -> None:
+        for name in ("wifi_roaming.pcap", "wifi_connections.pcap"):
+            header, packets = split(name)
+            self.load(header + b"".join(packets))
+            clean = self.triage.diagnose("x")
+            out_of_order = [
+                packet
+                for start in range(0, len(packets), 4)
+                for packet in reversed(packets[start : start + 4])
+            ]
+            self.load(header + b"".join(out_of_order))
+            mixed = self.triage.diagnose("x")
+            self.assertEqual(
+                sorted(item["title"] for item in mixed["problems"]),
+                sorted(item["title"] for item in clean["problems"]),
+            )
+            for item in mixed["problems"]:
+                with self.subTest(capture=name, finding=item["id"]):
+                    evidence = item["evidence"]
+                    self.assertEqual(
+                        self.count(evidence["display_filter"]), evidence["frame_count"]
+                    )
 
 
 if __name__ == "__main__":

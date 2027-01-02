@@ -142,7 +142,7 @@ class Attempt:
     def all_frames(self) -> list[sqlite3.Row]:
         rows = [row for step in self.frames.values() for row in step]
         rows += [row for row in (self.disconnect, self.first_data) if row is not None]
-        return sorted(rows, key=lambda row: row["number"])
+        return _in_time_order(sorted(rows, key=lambda row: row["number"]))
 
     def last_number(self) -> int:
         return max((row["number"] for step in self.frames.values() for row in step), default=0)
@@ -500,7 +500,8 @@ def judge_attempt(
     total_ms = None
     if outcome == "connected":
         ends = [step.completed_by or step.frames[-1] for step in steps] or [frames[0]]
-        total_ms = milliseconds(frames[0], max(ends, key=lambda row: row["number"]))
+        position = {row["number"]: index for index, row in enumerate(frames)}
+        total_ms = milliseconds(frames[0], max(ends, key=lambda row: position[row["number"]]))
     slowest = max(steps, key=lambda step: step.duration_ms() or 0, default=None)
     disconnect = attempt.disconnect
     result = {
@@ -508,8 +509,8 @@ def judge_attempt(
         "bssid": attempt.bssid,
         "ssid": ssid,
         "start_time": epoch_to_iso(origin),
-        "first_frame": frames[0]["number"],
-        "last_frame": frames[-1]["number"],
+        "first_frame": min(row["number"] for row in frames),
+        "last_frame": max(row["number"] for row in frames),
         "capture_started_midway": not (
             attempt.frames["authentication"] or attempt.frames["association"]
         ),
