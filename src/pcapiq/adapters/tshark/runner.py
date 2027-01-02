@@ -98,7 +98,7 @@ class ProcessRunner:
                 env=dict(env) if env is not None else None,
                 creationflags=creation_flags(),
             )
-        except OSError as error:
+        except (OSError, ValueError) as error:  # ValueError: a NUL character in an argument
             stderr_file.close()
             if stdin_file is not None:
                 stdin_file.close()
@@ -176,7 +176,7 @@ class ProcessRunner:
                     env=dict(env) if env is not None else None,
                     creationflags=creation_flags(),
                 )
-            except OSError as error:
+            except (OSError, ValueError) as error:
                 raise TsharkExecutionError(f"{label} could not be started") from error
             timed_out = False
             try:
