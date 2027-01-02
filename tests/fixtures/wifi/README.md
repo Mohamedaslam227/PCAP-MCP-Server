@@ -80,6 +80,22 @@ Used by `analyze_roaming`. Network "Campus" (802.1X, 802.11r) has AP
 | 7 | Joins the network "Visitors" | not a roam |
 | 8 | Joins the other AP after 31 s of silence | not a roam |
 
+## `wifi_healthy.pcap`: nothing wrong, but a short and incomplete capture
+
+Used to check that healthy networks raise no alarms. Ten seconds, clients
+`ea:ea:ea:00:00:0N`. No finding above `info` may be reported, for the whole
+capture or for any part of it.
+
+| N | What the capture shows | Expected |
+|---|---|---|
+| 1 | Full join, then 20 data frames of which 3 are retries (15%) | connected, retry rate not proven |
+| 2 | Encrypted data only: it joined before the capture began | no connection attempt |
+| 3 | Join without message 4 of the handshake, then encrypted data | connected |
+| 4 | Join without message 4, no data; the AP does not repeat message 3 | connected |
+| 5 | Full 802.1X login, then encrypted data | connected |
+| 6 | The capture ends after message 2 of the handshake | incomplete, not a wrong passphrase |
+| 7 | The capture ends during the PEAP login | incomplete, not a certificate problem |
+
 ## `wifi_security.pcap`: attacks and the harmless cases next to them
 
 Used by `get_wifi_networks`. BSSIDs are `00:11:22:33:88:0N`, beacons at -62 dBm.

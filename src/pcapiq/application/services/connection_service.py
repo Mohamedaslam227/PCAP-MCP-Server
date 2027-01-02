@@ -12,8 +12,13 @@ from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 import sqlite3
-from typing import Any
+from typing import Any, NamedTuple
 
+from pcapiq.application.services.certainty import (
+    accepted_silently,
+    last_heard,
+    went_unanswered,
+)
 from pcapiq.application.services.packet_service import INVOLVES_MAC, normalize_mac
 from pcapiq.application.services.wifi_service import (
     AKM_NAMES,
@@ -105,7 +110,7 @@ PSK_AKMS = frozenset({2, 4, 6})
 
 JOIN_COLUMNS = (
     "number, time_epoch, subtype, ta, ra, bssid, auth_alg, auth_seq, status_code, reason_code, "
-    "current_ap, mobility_domain, eap_code, eap_type, eapol_msg, dhcp_type, dhcp_id"
+    "current_ap, mobility_domain, eap_code, eap_type, eapol_msg, dhcp_type, dhcp_id, protected"
 )
 
 # Display filter that selects exactly the frames collected for each step.
@@ -210,22 +215,31 @@ class ConnectionService:
         security: dict[str | None, Security] = {}
         outcomes = Counter[str]()
         findings: list[Finding] = []
-        clients = 0
+        clients: set[str] = set()
         with self._index.get(self._repository.get(capture_id)).connect() as db:
             for mac, rows in join_rows_by_client(db, dhcp=True).items():
                 judged = _judge_all(db, mac, split_attempts(mac, rows), security, slow_ms)
-                clients += bool(judged)
+                if judged:
+                    clients.add(mac)
                 outcomes.update(_count_outcomes(judged))
                 findings.extend(finding for _, items in judged for finding in items)
         return {
-            "client_count": clients,
+            "clients": clients,
             "outcomes": {name: outcomes[name] for name in ("connected", "failed", "incomplete")},
             "findings": sort_findings(findings),
         }
 
 
 Judged = tuple[dict[str, Any], list[Finding]]
-Security = tuple[bool | None, set[int], str | None]
+
+
+class Security(NamedTuple):
+    """What the capture shows about an AP. ``needs_keys`` is None when it never advertised."""
+
+    needs_keys: bool | None
+    akms: set[int]
+    ssid: str | None
+    last_heard: float | None
 
 
 def _judge_all(
@@ -353,16 +367,18 @@ def _starts_attempt(mac: str, current: Attempt, step: str, row: sqlite3.Row) -> 
 
 
 def advertised_security(db: sqlite3.Connection, bssid: str | None) -> Security:
-    """(needs a key handshake, AKM suites, SSID) as advertised by the AP; None when unknown."""
+    """What the AP advertises, and when it was last heard."""
+    heard = last_heard(db, bssid)
     rows = db.execute(
         "SELECT privacy, rsn_akms, wpa_version, ssid FROM packets WHERE bssid = ? AND subtype IN (?, ?)",
         (bssid, SUBTYPE_BEACON, SUBTYPE_PROBE_RESPONSE),
     ).fetchall()
     if not rows:
-        return None, set(), None
+        return Security(None, set(), None, heard)
     akms = set().union(*(int_set(row["rsn_akms"]) for row in rows))
     keyed = bool(akms) or any(row["wpa_version"] for row in rows)
-    return keyed, akms, next((row["ssid"] for row in rows if row["ssid"]), None)
+    ssid = next((row["ssid"] for row in rows if row["ssid"]), None)
+    return Security(keyed, akms, ssid, heard)
 
 
 def first_data_frame(
@@ -390,13 +406,13 @@ def judge_attempt(
     is_last: bool,
     slow_ms: float,
 ) -> Judged:
-    needs_keys, akms, ssid = security
+    needs_keys, akms, ssid, heard = security
     steps = [
         judge(mac, attempt.frames[name], akms)
         for name, judge in STEP_JUDGES.items()
         if attempt.frames[name]
     ]
-    _accept_what_later_steps_prove(steps, attempt)
+    _accept_what_later_steps_prove(steps, attempt, heard)
     data = attempt.first_data
     fast_transition = any(row["auth_alg"] == AUTH_FT for row in attempt.frames["authentication"])
     done = {step.name for step in steps if step.status in ("ok", "inferred")}
@@ -413,8 +429,17 @@ def judge_attempt(
     # A stalled step is a failure once the client gave up, was disconnected, or moved on.
     if problem is None and stalled is not None and (attempt.disconnect is not None or not is_last):
         problem = stalled
-    if problem is None and stalled is not None and stalled.problem and len(stalled.frames) > 1:
-        problem = stalled  # repeated without an answer
+    if (
+        problem is None
+        and stalled is not None
+        and len(stalled.frames) > 1
+        and went_unanswered(stalled.frames, heard)
+    ):
+        problem = stalled
+
+    if problem is None and stalled is not None:
+        # The capture may just have missed the answer, so do not suggest a cause.
+        stalled.problem = "the capture does not show how this step ended"
 
     if problem is not None:
         outcome = "failed"
@@ -445,7 +470,9 @@ def judge_attempt(
         ),
         "outcome": outcome,
         "failed_step": problem.name if problem else None,
-        "diagnosis": problem.problem if problem else _describe(outcome, steps, missing_keys),
+        "diagnosis": problem.problem
+        if problem
+        else _describe(outcome, steps, missing_keys, stalled),
         "connect_time_ms": total_ms,
         "slowest_step": slowest.name if slowest and slowest.duration_ms() else None,
         "steps": [step.to_dict(origin) for step in steps],
@@ -498,18 +525,30 @@ def judge_attempt(
     return result, findings
 
 
-def _accept_what_later_steps_prove(steps: list[_Step], attempt: Attempt) -> None:
+def _accept_what_later_steps_prove(
+    steps: list[_Step], attempt: Attempt, heard: float | None
+) -> None:
     """A later step proves an earlier one finished, even if the capture missed its last frame."""
     order = list(STEP_FILTERS)
-    proven_by_data = attempt.first_data is not None and attempt.first_data["protected"]
+    # Encrypted data, or an encrypted goodbye, needs the keys the connection ends with.
+    proven_by_data = any(
+        row is not None and row["protected"] for row in (attempt.first_data, attempt.disconnect)
+    )
     latest = max((order.index(step.name) for step in steps), default=-1)
     for step in steps:
+        if step.status != "incomplete":
+            continue
         later = order.index(step.name) < latest
-        if step.status == "incomplete" and (later or (proven_by_data and step.name != "dhcp")):
+        silent = (
+            step.name == "key_handshake"
+            and attempt.disconnect is None
+            and accepted_silently(step.frames, heard)
+        )
+        if later or silent or (proven_by_data and step.name != "dhcp"):
             step.status, step.problem = "inferred", None
 
 
-def _describe(outcome: str, steps: list[_Step], missing_keys: bool) -> str:
+def _describe(outcome: str, steps: list[_Step], missing_keys: bool, stalled: _Step | None) -> str:
     if outcome == "connected":
         inferred = [step.name for step in steps if step.status == "inferred"]
         if inferred:
@@ -518,6 +557,11 @@ def _describe(outcome: str, steps: list[_Step], missing_keys: bool) -> str:
                 f"{', '.join(inferred)}; later frames show it finished."
             )
         return "Connected."
+    if stalled is not None:
+        return (
+            f"Unknown: the capture stops, or misses frames, during {stalled.name}, so it does not "
+            "show whether the client got in."
+        )
     if missing_keys:
         return "Associated, but no key handshake or encrypted data follows in this capture."
     return "The capture does not show how this attempt ended."

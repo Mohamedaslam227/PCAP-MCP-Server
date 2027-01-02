@@ -148,7 +148,7 @@ class TriageService:
             "problem_count": len(problems),
             "problems": problems[:limit],
             "truncated": len(problems) > limit,
-            "limits": _limits(networks, clients, airtime, roaming, truncated),
+            "limits": _limits(networks, clients, connections, airtime, roaming, truncated),
         }
 
 
@@ -230,6 +230,7 @@ def _verdict(problems: Sequence[Mapping[str, Any]]) -> str:
 def _limits(
     networks: Mapping[str, Any],
     clients: Mapping[str, Any],
+    connections: Mapping[str, Any],
     airtime: Mapping[str, Any],
     roaming: Mapping[str, Any],
     truncated_packets: int,
@@ -250,6 +251,22 @@ def _limits(
     if not networks["total_networks"]:
         limits.append(
             "No beacons were captured, so network names and security settings are unknown."
+        )
+    already_on = sum(
+        1
+        for item in clients["clients"]
+        if item["data_frames"] and item["mac"] not in connections["clients"]
+    )
+    if already_on:
+        limits.append(
+            f"{already_on} client(s) were already connected when they first appear, so how they "
+            "joined, and any trouble they had, is not visible."
+        )
+    unknown = connections["outcomes"]["incomplete"]
+    if unknown:
+        limits.append(
+            f"{unknown} connection attempt(s) have no visible ending: the capture stops or misses "
+            "frames before the result."
         )
     thresholds = clients["thresholds_used"]
     unproven = sum(

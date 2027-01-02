@@ -464,11 +464,11 @@ class Exchange:
         self.management(at + 0.01, 11, Dot11Auth(algo=2, seqnum=2, status=0), from_ap=True)
         self.reassociate(at + 0.02, ssid, old)
 
-    def encrypted_traffic(self, at: float) -> None:
+    def encrypted_traffic(self, at: float, *, retry: bool = False) -> None:
         header = Dot11(
             type=2,
             subtype=0,
-            FCfield="to_DS+protected",
+            FCfield="to_DS+protected" + ("+retry" if retry else ""),
             addr1=self.bssid,
             addr2=self.client,
             addr3=self.bssid,
@@ -758,6 +758,65 @@ def security_scenario() -> list[object]:
     return timeline.sorted_frames()
 
 
+# ------------------------------------------------------------------ healthy scenario
+HEALTHY_PSK = "00:11:22:33:99:01"  # HomePSK, channel 36
+HEALTHY_SECURE = "00:11:22:33:99:02"  # CorpSecure, 802.1X, channel 40
+
+
+def healthy_scenario() -> list[object]:
+    """Nothing is wrong, but the capture is short: it misses frames, the beginning, and the end."""
+    timeline = Timeline()
+    for bssid, ssid, channel, akm in (
+        (HEALTHY_PSK, b"HomePSK", 36, 2),
+        (HEALTHY_SECURE, b"CorpSecure", 40, 1),
+    ):
+        for index in range(25):
+            frame = beacon(bssid, ssid, channel, -50, privacy=True, rsn=False) / rsn(akm)
+            timeline.add(index * 0.4 + channel * 0.0001, frame)
+
+    def client(number: int, bssid: str = HEALTHY_PSK) -> Exchange:
+        channel = 36 if bssid == HEALTHY_PSK else 40
+        return Exchange(timeline, f"ea:ea:ea:00:00:{number:02x}", bssid, channel)
+
+    def join(link: Exchange, at: float, messages: tuple[int, ...]) -> None:
+        link.authenticate(at)
+        link.associate(at + 0.01, b"HomePSK")
+        link.handshake(at + 0.02, messages)
+
+    # 1: a short visit in which 3 of 20 data frames happen to be retries.
+    join(client(1), 0.2, (1, 2, 3, 4))
+    for index in range(20):
+        client(1).encrypted_traffic(0.3 + index * 0.01, retry=index in (4, 5, 13))
+
+    # 2: was connected before the capture began.
+    for index in range(10):
+        client(2).encrypted_traffic(0.05 + index * 0.5)
+
+    # 3: the capture missed message 4, but the encrypted data shows the keys work.
+    join(client(3), 1.0, (1, 2, 3))
+    client(3).encrypted_traffic(1.1)
+
+    # 4: the same without data. The AP never repeats message 3, so message 4 reached it.
+    join(client(4), 2.0, (1, 2, 3))
+
+    # 5: a full 802.1X login.
+    link = client(5, HEALTHY_SECURE)
+    link.authenticate(3.0)
+    link.associate(3.01, b"CorpSecure")
+    link.handshake(link.peap(3.02, 0.02, 3) + 0.002)
+    link.encrypted_traffic(3.3)
+
+    # 6 and 7: the capture ends while they join.
+    join(client(6), 9.95, (1, 2))
+    link = client(7, HEALTHY_SECURE)
+    link.authenticate(9.9)
+    link.associate(9.91, b"CorpSecure")
+    link.eap(9.92, 1, 1, from_ap=True)
+    link.eap(9.925, 2, 1, from_ap=False)
+    link.eap(9.945, 1, EAP_PEAP, from_ap=True)
+    return timeline.sorted_frames()
+
+
 def main() -> int:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     scenarios = {
@@ -766,6 +825,7 @@ def main() -> int:
         "wifi_airtime.pcap": airtime_scenario,
         "wifi_roaming.pcap": roaming_scenario,
         "wifi_security.pcap": security_scenario,
+        "wifi_healthy.pcap": healthy_scenario,
     }
     for name, scenario in scenarios.items():
         destination = OUTPUT / name

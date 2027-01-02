@@ -13,7 +13,12 @@ from dataclasses import dataclass, field
 import sqlite3
 from typing import Any
 
-from pcapiq.application.services.certainty import lowest_likely_rate
+from pcapiq.application.services.certainty import (
+    accepted_silently,
+    last_heard,
+    lowest_likely_rate,
+    went_unanswered,
+)
 from pcapiq.application.services.network_security import NetworkSecurity, security_findings
 from pcapiq.application.services.packet_service import normalize_mac
 from pcapiq.application.utils.converters import epoch_to_iso
@@ -48,6 +53,7 @@ AKM_NAMES = {
     25: "FT-SAE-EXT-KEY",
 }
 
+REASON_HANDSHAKE_TIMEOUT = 15
 REASON_CODES = {
     1: "Unspecified reason",
     2: "Previous authentication no longer valid",
@@ -141,6 +147,27 @@ class _ClientEvents:
     handshake: list[sqlite3.Row] = field(default_factory=list)
     disconnects: list[sqlite3.Row] = field(default_factory=list)
     failures: list[sqlite3.Row] = field(default_factory=list)
+
+
+def _handshake_failed(db: sqlite3.Connection, mac: str, events: _ClientEvents) -> bool:
+    """False when the client got its keys after all, or the capture stops too soon to tell."""
+    last = events.handshake[-1]
+    if any(row["reason_code"] == REASON_HANDSHAKE_TIMEOUT for row in events.disconnects):
+        return True
+    encrypted = db.execute(
+        "SELECT 1 FROM packets WHERE ta = ? AND number > ? AND protected = 1 "
+        "AND subtype BETWEEN 32 AND 47 LIMIT 1",
+        (mac, last["number"]),
+    ).fetchone()
+    if encrypted is not None:
+        return False
+    later = [row for row in events.disconnects if row["number"] > last["number"]]
+    if later:
+        return not later[0]["protected"]  # an encrypted goodbye needs the keys
+    heard = last_heard(db, last["bssid"])
+    return went_unanswered(events.handshake, heard) and not accepted_silently(
+        events.handshake, heard
+    )
 
 
 @dataclass
@@ -545,7 +572,8 @@ class WifiService:
         response_types = (SUBTYPE_AUTH, SUBTYPE_ASSOC_RESPONSE, SUBTYPE_REASSOC_RESPONSE)
         events: dict[str, _ClientEvents] = {}
         rows = db.execute(
-            "SELECT number, subtype, reason_code, status_code, eapol_msg, ta, ra, sa, da "
+            "SELECT number, time_epoch, subtype, reason_code, status_code, eapol_msg, ta, ra, sa, "
+            "da, bssid, protected, auth_seq, eap_code, dhcp_type "
             "FROM packets WHERE eapol_msg IS NOT NULL OR subtype IN (?, ?) "
             "OR (subtype IN (?, ?, ?) AND status_code != 0) ORDER BY number",
             (*disconnect_types, *response_types),
@@ -671,8 +699,10 @@ class WifiService:
                 )
             )
 
-        if handshake and 4 not in handshake:
-            timeout = any(item["reason_code"] == 15 for item in events.disconnects)
+        if handshake and 4 not in handshake and _handshake_failed(db, mac, events):
+            timeout = any(
+                item["reason_code"] == REASON_HANDSHAKE_TIMEOUT for item in events.disconnects
+            )
             findings.append(
                 Finding(
                     id="SEC-HANDSHAKE-INCOMPLETE",
