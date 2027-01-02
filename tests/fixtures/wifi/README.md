@@ -16,7 +16,7 @@ python scripts/make_wifi_fixtures.py
 
 | BSSID | SSID | Channel | Security | Beacon signal | Expected findings |
 |---|---|---|---|---|---|
-| `00:11:22:33:44:01` | CorpNet | 36 (5 GHz) | WPA2-Personal (PSK) | -50 dBm | none |
+| `00:11:22:33:44:01` | CorpNet | 36 (5 GHz) | WPA2-Personal (PSK) | -50 dBm | `SEC-UNENCRYPTED-DATA`, `CFG-FT-WITHOUT-KEY-TYPE` |
 | `00:11:22:33:44:02` | GuestOpen | 6 | Open | -65 dBm | `SEC-OPEN-NETWORK` |
 | `00:11:22:33:44:03` | *(hidden)* | 11 | WPA2-Personal (PSK) | -72 dBm | `CFG-HIDDEN-SSID`, `RF-WEAK-AP-SIGNAL` |
 | `00:11:22:33:44:04` | LegacyWEP | 1 | WEP | -83 dBm | `SEC-WEP`, `RF-WEAK-AP-SIGNAL` |
@@ -24,7 +24,9 @@ python scripts/make_wifi_fixtures.py
 Each AP sends 20 beacons. CorpNet's beacons also advertise optional management
 frame protection, 802.11r (mobility domain `0x1234`), and a BSS Load element
 with 7 stations and channel utilization 128/255 (50.2%). The other networks
-advertise none of these.
+advertise none of these. All 250 data frames on CorpNet are sent without
+encryption, although it is a WPA2 network, and its only key type is PSK, which
+does not allow 802.11r.
 
 | Client | Story | Expected findings |
 |---|---|---|
@@ -79,6 +81,34 @@ Used by `analyze_roaming`. Network "Campus" (802.1X, 802.11r) has AP
 | 6 | Comes from an AP the capture never heard (`...:03`) | 1 roam, old channel unknown |
 | 7 | Joins the network "Visitors" | not a roam |
 | 8 | Joins the other AP after 31 s of silence | not a roam |
+
+## `wifi_addresses.pcap`: who uses which IP address
+
+Used by `get_wifi_clients`. An open network "Shop" (`00:11:22:33:aa:01`), where
+ARP is readable. Clients are `fa:fa:fa:00:00:0N`.
+
+| N | What happens | Expected |
+|---|---|---|
+| 1, 2 | Both keep using 10.0.0.5, in turn | `NET-DUPLICATE-IP` |
+| 3, 4 | 10.0.0.6 passes from one to the other once (DHCP) | none |
+| 5, 6 | Both ask whether an address is free (sender 0.0.0.0) | none |
+| 7 | Shares 10.0.0.1 with the VRRP address `00:00:5e:00:01:01` | none |
+
+## `wifi_healthy.pcap`: nothing wrong, but a short and incomplete capture
+
+Used to check that healthy networks raise no alarms. Ten seconds, clients
+`ea:ea:ea:00:00:0N`. No finding above `info` may be reported, for the whole
+capture or for any part of it.
+
+| N | What the capture shows | Expected |
+|---|---|---|
+| 1 | Full join, then 20 data frames of which 3 are retries (15%) | connected, retry rate not proven |
+| 2 | Encrypted data only: it joined before the capture began | no connection attempt |
+| 3 | Join without message 4 of the handshake, then encrypted data | connected |
+| 4 | Join without message 4, no data; the AP does not repeat message 3 | connected |
+| 5 | Full 802.1X login, then encrypted data | connected |
+| 6 | The capture ends after message 2 of the handshake | incomplete, not a wrong passphrase |
+| 7 | The capture ends during the PEAP login | incomplete, not a certificate problem |
 
 ## `wifi_security.pcap`: attacks and the harmless cases next to them
 

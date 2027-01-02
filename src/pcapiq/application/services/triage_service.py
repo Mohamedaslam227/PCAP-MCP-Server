@@ -49,6 +49,7 @@ KINDS: dict[str, _Kind] = {
     "ROAM-PING-PONG": _Kind("Clients bounced between APs", "analyze_roaming"),
     "MAC-HIGH-RETRY": _Kind("Clients retransmit a lot", "get_wifi_clients"),
     "RF-LOW-CLIENT-SIGNAL": _Kind("Clients have a weak signal", "get_wifi_clients"),
+    "NET-DUPLICATE-IP": _Kind("Addresses used by two devices", "get_wifi_clients"),
     "AIR-SLOW-CLIENT": _Kind(
         "Slow clients take most of the airtime", "analyze_channel_airtime", "network"
     ),
@@ -63,10 +64,16 @@ KINDS: dict[str, _Kind] = {
     "SEC-MIXED-SECURITY": _Kind(
         "Network names offered with different security", "get_wifi_networks", "network"
     ),
+    "SEC-UNENCRYPTED-DATA": _Kind(
+        "Protected networks that send data unencrypted", "get_wifi_networks", "network"
+    ),
     "SEC-OPEN-NETWORK": _Kind("Networks without encryption", "get_wifi_networks", "network"),
     "SEC-WEP": _Kind("Networks using WEP", "get_wifi_networks", "network"),
     "SEC-NO-PMF": _Kind(
         "Networks without management frame protection", "get_wifi_networks", "network"
+    ),
+    "CFG-FT-WITHOUT-KEY-TYPE": _Kind(
+        "APs that advertise fast roaming without a key type for it", "get_wifi_networks", "network"
     ),
     "CFG-HIDDEN-SSID": _Kind("Hidden networks", "get_wifi_networks", "network"),
     "RF-WEAK-AP-SIGNAL": _Kind(
@@ -102,10 +109,13 @@ class TriageService:
     def diagnose(self, capture_id: str, limit: int = 20) -> dict[str, Any]:
         validate_limit(limit)
         capture = self._repository.get(capture_id)
-        with self._index.get(capture).connect() as db:
-            packets, first, last, wifi_frames, truncated = db.execute(
+        index = self._index.get(capture)
+        with index.connect() as db:
+            packets, first, last, wifi_frames, truncated, encrypted, addresses = db.execute(
                 "SELECT COUNT(*), MIN(time_epoch), MAX(time_epoch), COUNT(subtype), "
-                "COALESCE(SUM(cap_len < len), 0) FROM packets"
+                "COALESCE(SUM(cap_len < len), 0), "
+                "COALESCE(SUM(subtype BETWEEN 32 AND 47 AND protected), 0), COUNT(arp_src_ip) "
+                "FROM packets"
             ).fetchone()
         base = {
             "capture_id": capture.capture_id,
@@ -121,7 +131,7 @@ class TriageService:
                 "problem_count": 0,
                 "problems": [],
                 "truncated": False,
-                "limits": [],
+                "limits": [index.file_problem] if index.file_problem else [],
             }
 
         networks = self._wifi.networks(capture_id, MAX_LISTED)
@@ -135,6 +145,25 @@ class TriageService:
             for finding in source["findings"]
         ]
         problems = _rank(_without_restatements(findings))
+        limits = _limits(networks, clients, connections, airtime, roaming, truncated)
+        if index.damaged_frames:
+            limits.append(
+                f"{index.damaged_frames} frame(s) were damaged on the air, and the radio marked "
+                "them as such. They count as airtime, but their contents were not used."
+            )
+        if index.file_problem:
+            limits.insert(0, index.file_problem)
+        if encrypted and not addresses:
+            limits.append(
+                "The data is encrypted, so IP addresses and DHCP could not be checked. "
+                + (
+                    "The decryption keys did not open it: the passphrase or network name is wrong, "
+                    "or the capture misses the clients' key handshakes."
+                    if capture.decryption_keys
+                    else "set_decryption_keys makes them readable if you have the network's "
+                    "passphrase."
+                )
+            )
         return {
             **base,
             "verdict": _verdict(problems),
@@ -148,7 +177,7 @@ class TriageService:
             "problem_count": len(problems),
             "problems": problems[:limit],
             "truncated": len(problems) > limit,
-            "limits": _limits(networks, clients, airtime, roaming, truncated),
+            "limits": limits,
         }
 
 
@@ -230,6 +259,7 @@ def _verdict(problems: Sequence[Mapping[str, Any]]) -> str:
 def _limits(
     networks: Mapping[str, Any],
     clients: Mapping[str, Any],
+    connections: Mapping[str, Any],
     airtime: Mapping[str, Any],
     roaming: Mapping[str, Any],
     truncated_packets: int,
@@ -250,6 +280,38 @@ def _limits(
     if not networks["total_networks"]:
         limits.append(
             "No beacons were captured, so network names and security settings are unknown."
+        )
+    already_on = sum(
+        1
+        for item in clients["clients"]
+        if item["data_frames"] and item["mac"] not in connections["clients"]
+    )
+    if already_on:
+        limits.append(
+            f"{already_on} client(s) were already connected when they first appear, so how they "
+            "joined, and any trouble they had, is not visible."
+        )
+    unknown = connections["outcomes"]["incomplete"]
+    if unknown:
+        limits.append(
+            f"{unknown} connection attempt(s) have no visible ending: the capture stops or misses "
+            "frames before the result."
+        )
+    thresholds = clients["thresholds_used"]
+    unproven = sum(
+        1
+        for item in clients["clients"]
+        if (item["retry_rate"] or 0) > thresholds["high_retry_rate"]
+        and (
+            item["data_frames"] < thresholds["min_frames_for_rates"]
+            or item["retry_rate_at_least"] <= thresholds["high_retry_rate"]
+        )
+    )
+    if unproven:
+        limits.append(
+            f"{unproven} client(s) retransmitted more than {thresholds['high_retry_rate']:.0%} of "
+            "their data frames, but sent too few frames to tell a problem from chance. Capture "
+            "for longer to be sure."
         )
     if truncated_packets:
         limits.append(

@@ -57,10 +57,23 @@ class Finding:
 SEVERITY_ORDER = {"critical": 0, "warning": 1, "info": 2}
 
 
-def sort_findings(findings: list[Finding]) -> list[dict[str, Any]]:
-    """Most severe first, then by subject for stable output."""
+# Frames that the radio received with a wrong checksum.
+DAMAGED_FRAMES = "radiotap.flags.badfcs == 1"
+
+
+def sort_findings(findings: list[Finding], damaged_frames: int = 0) -> list[dict[str, Any]]:
+    """Most severe first, then by subject for stable output.
+
+    When the capture has damaged frames, and the findings were made without them,
+    the display filters leave them out too, so that the counts still match.
+    """
     ordered = sorted(
         findings,
         key=lambda item: (SEVERITY_ORDER[item.severity], item.subject or "", item.id),
     )
-    return [item.to_dict() for item in ordered]
+    results = [item.to_dict() for item in ordered]
+    if damaged_frames:
+        for result in results:
+            evidence = result["evidence"]
+            evidence["display_filter"] = f"({evidence['display_filter']}) && !({DAMAGED_FRAMES})"
+    return results

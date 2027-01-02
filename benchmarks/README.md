@@ -67,6 +67,36 @@ there are no false alarms. The right answers were read with TShark.
 | `wpa3-suiteb-192.pcapng` | 6 of 6 | 1 of 1 |
 | `wpa_ptk_extended_key_id.pcap` | 6 of 6 | 2 of 2 |
 
+### Healthy captures, cut short
+
+A capture often begins after a client joined, stops while it joins, misses a
+frame, or is so short that a few retries are a high percentage. A tool that does
+not allow for this blames a healthy network. To measure it:
+
+```shell
+python benchmarks/cuts.py
+```
+
+It takes the ten captures above, in which every connection succeeds, and leaves
+out packets in 3,603 ways. Any warning or critical problem is a false alarm.
+
+| Cut | Tried | False alarms, 0.3.1 | Next release |
+|---|---|---|---|
+| Begins at a later frame | 1,281 | 0 | 0 |
+| Stops at an earlier frame | 1,281 | 146 | 0 |
+| Misses one login frame | 156 | 11 | 0 |
+| Only 50 frames in a row | 885 | 11 | 0 |
+
+Most of the 0.3.1 false alarms named a wrong passphrase, an unfinished handshake,
+or an untrusted certificate, because the capture stopped before the answer came.
+The script also runs on `wifi_healthy.pcap`, a generated capture with all of these
+gaps at once. 0.3.1 raised a false alarm in 357 of its 403 cuts, the next release in
+none.
+
+The packets are left out of PcapIQ's index, not of the file, to keep the run
+under a minute. These are ten small captures, so this shows that common gaps are
+handled, not that false alarms are impossible.
+
 ## How fast is it, and how big are the answers?
 
 A 75,296-frame capture with 300 clients, median of three runs. The TShark column

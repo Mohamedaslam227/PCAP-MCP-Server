@@ -35,8 +35,18 @@ class CaptureService:
             loaded_at=datetime.now(UTC),
         )
         capture, created = self._repository.register(candidate)
+        status = "loaded" if created else "already_loaded"
+        if capture.file_path != path:
+            raise ValidationError(
+                f"The capture ID '{normalized_id}' already stands for another file. Pass a "
+                "different capture_id, or unload that capture first",
+                details={"capture_id": normalized_id, "loaded_file": str(capture.file_path)},
+            )
+        if (capture.file_size, capture.modified_time) != (stat.st_size, stat.st_mtime):
+            self.reload(normalized_id)  # the file was recorded again under the same name
+            capture, status = self._repository.get(normalized_id), "reloaded"
         return {
-            "status": "loaded" if created else "already_loaded",
+            "status": status,
             "capture_id": capture.capture_id,
             "file_path": str(capture.file_path),
             "file_name": capture.file_path.name,

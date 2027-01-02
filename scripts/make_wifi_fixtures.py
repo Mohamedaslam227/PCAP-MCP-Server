@@ -17,6 +17,7 @@ import struct
 import sys
 
 from scapy.all import (  # type: ignore[import-untyped]
+    ARP,
     BOOTP,
     DHCP,
     IP,
@@ -464,11 +465,11 @@ class Exchange:
         self.management(at + 0.01, 11, Dot11Auth(algo=2, seqnum=2, status=0), from_ap=True)
         self.reassociate(at + 0.02, ssid, old)
 
-    def encrypted_traffic(self, at: float) -> None:
+    def encrypted_traffic(self, at: float, *, retry: bool = False) -> None:
         header = Dot11(
             type=2,
             subtype=0,
-            FCfield="to_DS+protected",
+            FCfield="to_DS+protected" + ("+retry" if retry else ""),
             addr1=self.bssid,
             addr2=self.client,
             addr3=self.bssid,
@@ -758,6 +759,97 @@ def security_scenario() -> list[object]:
     return timeline.sorted_frames()
 
 
+# ------------------------------------------------------------------ healthy scenario
+HEALTHY_PSK = "00:11:22:33:99:01"  # HomePSK, channel 36
+HEALTHY_SECURE = "00:11:22:33:99:02"  # CorpSecure, 802.1X, channel 40
+
+
+def healthy_scenario() -> list[object]:
+    """Nothing is wrong, but the capture is short: it misses frames, the beginning, and the end."""
+    timeline = Timeline()
+    for bssid, ssid, channel, akm in (
+        (HEALTHY_PSK, b"HomePSK", 36, 2),
+        (HEALTHY_SECURE, b"CorpSecure", 40, 1),
+    ):
+        for index in range(25):
+            frame = beacon(bssid, ssid, channel, -50, privacy=True, rsn=False) / rsn(akm)
+            timeline.add(index * 0.4 + channel * 0.0001, frame)
+
+    def client(number: int, bssid: str = HEALTHY_PSK) -> Exchange:
+        channel = 36 if bssid == HEALTHY_PSK else 40
+        return Exchange(timeline, f"ea:ea:ea:00:00:{number:02x}", bssid, channel)
+
+    def join(link: Exchange, at: float, messages: tuple[int, ...]) -> None:
+        link.authenticate(at)
+        link.associate(at + 0.01, b"HomePSK")
+        link.handshake(at + 0.02, messages)
+
+    # 1: a short visit in which 3 of 20 data frames happen to be retries.
+    join(client(1), 0.2, (1, 2, 3, 4))
+    for index in range(20):
+        client(1).encrypted_traffic(0.3 + index * 0.01, retry=index in (4, 5, 13))
+
+    # 2: was connected before the capture began.
+    for index in range(10):
+        client(2).encrypted_traffic(0.05 + index * 0.5)
+
+    # 3: the capture missed message 4, but the encrypted data shows the keys work.
+    join(client(3), 1.0, (1, 2, 3))
+    client(3).encrypted_traffic(1.1)
+
+    # 4: the same without data. The AP never repeats message 3, so message 4 reached it.
+    join(client(4), 2.0, (1, 2, 3))
+
+    # 5: a full 802.1X login.
+    link = client(5, HEALTHY_SECURE)
+    link.authenticate(3.0)
+    link.associate(3.01, b"CorpSecure")
+    link.handshake(link.peap(3.02, 0.02, 3) + 0.002)
+    link.encrypted_traffic(3.3)
+
+    # 6 and 7: the capture ends while they join.
+    join(client(6), 9.95, (1, 2))
+    link = client(7, HEALTHY_SECURE)
+    link.authenticate(9.9)
+    link.associate(9.91, b"CorpSecure")
+    link.eap(9.92, 1, 1, from_ap=True)
+    link.eap(9.925, 2, 1, from_ap=False)
+    link.eap(9.945, 1, EAP_PEAP, from_ap=True)
+    return timeline.sorted_frames()
+
+
+# ----------------------------------------------------------------- address scenario
+AP_SHOP = "00:11:22:33:aa:01"  # Shop, open, channel 6
+
+
+def addresses_scenario() -> list[object]:
+    """Two clients with one IP address, and addresses that change hands for good reasons."""
+    timeline = Timeline()
+    for index in range(10):
+        timeline.add(index * 0.5, beacon(AP_SHOP, b"Shop", 6, -50, privacy=False, rsn=False))
+
+    def claim(at: float, mac: str, address: str) -> None:
+        body = ARP(op=1, hwsrc=mac, psrc=address, hwdst="00:00:00:00:00:00", pdst="10.0.0.1")
+        Exchange(timeline, mac, AP_SHOP, 6).data(at, 0x0806, body, from_ap=False, broadcast=True)
+
+    def client(number: int) -> str:
+        return f"fa:fa:fa:00:00:{number:02x}"
+
+    for index in range(3):  # 1 and 2 are both configured with 10.0.0.5
+        claim(0.1 + index, client(1), "10.0.0.5")
+        claim(0.6 + index, client(2), "10.0.0.5")
+    for index in range(2):  # 3 leaves, and DHCP gives its address to 4
+        claim(0.2 + index * 0.2, client(3), "10.0.0.6")
+        claim(2.2 + index * 0.2, client(4), "10.0.0.6")
+    for index in range(2):  # 5 and 6 ask whether an address is free
+        claim(0.3 + index, client(5), "0.0.0.0")  # noqa: S104 - ARP probe
+        claim(0.7 + index, client(6), "0.0.0.0")  # noqa: S104 - ARP probe
+    for index in range(2):  # two routers share one address (VRRP)
+        claim(0.4 + index, "00:00:5e:00:01:01", "10.0.0.1")
+        claim(0.8 + index, client(7), "10.0.0.1")
+    return timeline.sorted_frames()
+
+
 def main() -> int:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     scenarios = {
@@ -766,6 +858,8 @@ def main() -> int:
         "wifi_airtime.pcap": airtime_scenario,
         "wifi_roaming.pcap": roaming_scenario,
         "wifi_security.pcap": security_scenario,
+        "wifi_healthy.pcap": healthy_scenario,
+        "wifi_addresses.pcap": addresses_scenario,
     }
     for name, scenario in scenarios.items():
         destination = OUTPUT / name

@@ -23,12 +23,16 @@ from pcapiq.schemas.models import CaptureInfo
 from .capture_slice import write_slice
 from .executable import find_capinfos, find_tshark
 from .parsers import flatten_json_layer, parse_capinfos, parse_field_list
-from .runner import ProcessRunner, decryption_environment
+from .runner import IncompleteHandler, ProcessRunner, decryption_environment
 
 MINIMUM_TSHARK_VERSION = (3, 6)
 # More than the longest A-MPDU, so a sliced frame keeps its whole aggregate.
 SLICE_CONTEXT_FRAMES = 1100
 _VERSION_PATTERN = re.compile(r"(\d+)\.(\d+)\.(\d+)")
+
+
+def _ignore(_: str) -> None:
+    """Use what could be read. ``capinfos`` and the index report the problem."""
 
 
 def parse_version(text: str) -> tuple[int, int, int] | None:
@@ -78,8 +82,9 @@ class TsharkClient:
 
     def capinfos(self, capture: CaptureInfo) -> dict[str, Any]:
         command = [find_capinfos(self.executable), "-A", "-M", "-S", str(capture.file_path)]
-        output = self._runner.run(command, label="Capinfos")
-        return parse_capinfos(output)
+        problems: list[str] = []
+        output = self._runner.run(command, label="Capinfos", on_incomplete=problems.append)
+        return {**parse_capinfos(output), "file_problem": problems[0] if problems else None}
 
     def iter_fields(
         self,
@@ -89,6 +94,7 @@ class TsharkClient:
         *,
         read_count: int | None = None,
         all_occurrences: bool = False,
+        on_incomplete: IncompleteHandler = _ignore,
     ) -> Iterator[dict[str, str]]:
         """Yield one dict per matching packet, keyed by field name.
 
@@ -98,6 +104,8 @@ class TsharkClient:
         the first occurrence is returned. Put a free-text field last: older
         TShark versions do not escape separators or quotes inside values, so
         rows are split on tabs only, and only the last value may contain one.
+        ``on_incomplete`` is called after the last packet when the file is cut
+        short or damaged.
         """
         with decryption_environment(capture.decryption_keys) as (key_args, env):
             command = [self.executable, "-n", *key_args, "-r", "-"]
@@ -128,6 +136,7 @@ class TsharkClient:
                 env=env,
                 label="TShark",
                 hide_reason=bool(capture.decryption_keys),
+                on_incomplete=on_incomplete,
             )
             try:
                 for line in lines:
@@ -187,6 +196,7 @@ class TsharkClient:
                 env=env,
                 label="TShark",
                 hide_reason=bool(capture.decryption_keys),
+                on_incomplete=_ignore,
             )
         if not output.strip():
             return None
@@ -239,6 +249,7 @@ class TsharkClient:
                         env=env,
                         label="TShark export",
                         hide_reason=bool(capture.decryption_keys),
+                        on_incomplete=_ignore,
                     )
                 except TsharkExecutionError as error:
                     raise ExportError("Filtered export failed", details=error.details) from error

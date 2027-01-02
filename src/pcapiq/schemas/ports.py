@@ -1,6 +1,6 @@
 """External capability contracts required by application services."""
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager
 from pathlib import Path
 import sqlite3
@@ -28,6 +28,7 @@ class PacketAnalyzer(Protocol):
         *,
         read_count: int | None = None,
         all_occurrences: bool = False,
+        on_incomplete: Callable[[str], None] = ...,
     ) -> Iterator[dict[str, str]]: ...
 
     def packet_json(
@@ -46,6 +47,8 @@ class PacketAnalyzer(Protocol):
 
 class PacketIndex(Protocol):
     packet_count: int
+    damaged_frames: int
+    file_problem: str | None
 
     def connect(self) -> AbstractContextManager[sqlite3.Connection]: ...
 

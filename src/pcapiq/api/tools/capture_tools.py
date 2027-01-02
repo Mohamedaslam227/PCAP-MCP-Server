@@ -10,7 +10,9 @@ def load_capture(file_path: str, capture_id: str = "") -> dict[str, Any]:
 
     Call this before any tool that takes ``capture_id``. The server stores the
     resolved path and file metadata in memory; it never copies or modifies
-    the file. Loading an ID that is already loaded reports ``already_loaded``.
+    the file. Loading the same file again reports ``already_loaded``, or
+    ``reloaded`` when the file has changed. An ID that already stands for
+    another file is refused.
     Use an absolute path: paths are resolved by the server process.
 
     Args:

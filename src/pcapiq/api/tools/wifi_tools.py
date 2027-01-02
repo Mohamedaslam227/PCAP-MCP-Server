@@ -31,14 +31,16 @@ def get_wifi_networks(capture_id: str, limit: int = 100) -> dict[str, Any]:
     """Discover Wi-Fi networks (one entry per BSSID) from beacons and probe responses.
 
     Reports SSID (including hidden SSIDs revealed by probe responses), channel,
-    frequency, band, security mode from the RSN/WPA elements, management frame
-    protection (802.11w/PMF), 802.11r fast roaming support, beacon interval,
-    and beacon signal strength at the capture point. When the AP advertises a
-    BSS Load element, ``ap_reported_load`` gives its own station count and
-    channel utilization; otherwise it is null. Findings flag open, WEP,
-    hidden, and weakly received networks; each finding includes a Wireshark
-    display filter matching exactly ``evidence.frame_count`` frames. The first
-    call on a capture builds a packet index; later calls reuse it.
+    frequency, band, security mode from the RSN/WPA elements (unknown when the
+    capture cut the beacons short), management frame protection (802.11w/PMF),
+    802.11r fast roaming support, beacon interval, and beacon signal strength
+    at the capture point. When the AP advertises a BSS Load element,
+    ``ap_reported_load`` gives its own station count and channel utilization;
+    otherwise it is null. Findings flag open, WEP, hidden, and weakly received
+    networks, data sent unencrypted on a protected network, and 802.11r offered
+    without a key type for it; each finding includes a Wireshark display filter
+    matching exactly ``evidence.frame_count`` frames. The first call on a
+    capture builds a packet index; later calls reuse it.
 
     Args:
         capture_id: ID of a currently loaded capture.
@@ -59,8 +61,13 @@ def get_wifi_clients(capture_id: str, bssid: str = "", limit: int = 100) -> dict
     retry rate, received signal statistics, 4-way handshake messages seen, and
     deauthentication/disassociation events with decoded reason codes.
     Findings flag low signal, high retry rate, incomplete handshakes (for
-    example a wrong passphrase), disconnects, and failed authentication or
-    association, each with a Wireshark display filter and example frames.
+    example a wrong passphrase), disconnects, failed authentication or
+    association, and two devices using one IP address, each with a Wireshark
+    display filter and example frames. ``retry_rate_at_least`` is the lowest
+    retry rate the captured frames allow with 95% confidence; only that is
+    compared with the threshold, so a few retries in a short capture raise no
+    alarm. IP addresses are visible on open networks and after
+    ``set_decryption_keys``.
 
     Args:
         capture_id: ID of a currently loaded capture.

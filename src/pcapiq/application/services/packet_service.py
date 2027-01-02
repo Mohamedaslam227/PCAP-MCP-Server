@@ -29,6 +29,8 @@ logger = logging.getLogger(__name__)
 # frame: nothing in it is reassembled from, or matched with, distant frames.
 SELF_CONTAINED_LAYERS = frozenset({"radiotap", "wlan_radio", "wlan", "data"})
 
+MAX_IDENTIFIER = 0x7FFFFFFF  # the largest packet count TShark accepts
+
 WLAN_ADDRESS_COLUMNS = ("ta", "ra", "sa", "da", "bssid")
 INVOLVES_MAC = f"? IN ({', '.join(WLAN_ADDRESS_COLUMNS)})"
 
@@ -89,6 +91,11 @@ class Correlation:
     query: IndexQuery | None = None
 
 
+def _validate_packet_number(packet_number: int) -> None:
+    if not 1 <= packet_number <= MAX_IDENTIFIER:
+        raise ValidationError(f"packet_number must be between 1 and {MAX_IDENTIFIER}")
+
+
 class PacketService:
     def __init__(
         self,
@@ -133,8 +140,7 @@ class PacketService:
         packet_number: int,
         layers: list[str] | None = None,
     ) -> dict[str, Any]:
-        if packet_number < 1:
-            raise ValidationError("packet_number must be greater than zero")
+        _validate_packet_number(packet_number)
         capture = self._repository.get(capture_id)
         decoded = self._tshark.packet_json(
             capture, packet_number, self_contained=self._is_self_contained(capture, packet_number)
@@ -195,6 +201,7 @@ class PacketService:
             raise ValidationError("start_frame must be greater than zero")
         if end_frame < start_frame:
             raise ValidationError("end_frame must not be less than start_frame")
+        start_frame, end_frame = min(start_frame, MAX_IDENTIFIER), min(end_frame, MAX_IDENTIFIER)
 
         expression = f"frame.number >= {start_frame} && frame.number <= {end_frame}"
         query = IndexQuery("number BETWEEN ? AND ?", (start_frame, end_frame))
@@ -209,8 +216,7 @@ class PacketService:
         window_seconds: float = 10.0,
         limit: int = 500,
     ) -> dict[str, Any]:
-        if packet_number < 1:
-            raise ValidationError("packet_number must be greater than zero")
+        _validate_packet_number(packet_number)
         self._validate_finite_number("window_seconds", window_seconds)
         if window_seconds <= 0 or window_seconds > 3600:
             raise ValidationError("window_seconds must be greater than 0 and at most 3600")
@@ -346,8 +352,8 @@ class PacketService:
         specification = FLOW_FIELDS.get(normalized_type)
         if specification is None:
             raise ValidationError("flow_type must be one of: tcp, udp, quic, tls, http")
-        if flow_id < 0:
-            raise ValidationError("flow_id must be zero or greater")
+        if not 0 <= flow_id <= MAX_IDENTIFIER:
+            raise ValidationError(f"flow_id must be between 0 and {MAX_IDENTIFIER}")
 
         field_name, protocol_filter = specification
         expression = f"{field_name} == {flow_id}"
@@ -399,7 +405,7 @@ class PacketService:
             query = IndexQuery("dhcp_id = ?", (identifier,), ("dhcp_id",))
             normalized_key = f"0x{identifier:x}"
         elif normalized_type == "tcp":
-            identifier = self._parse_identifier(normalized_key, "TCP stream", None)
+            identifier = self._parse_identifier(normalized_key, "TCP stream", MAX_IDENTIFIER)
             expression = f"tcp.stream == {identifier}"
             query = IndexQuery("tcp_stream = ?", (identifier,), ("tcp_stream",))
             normalized_key = str(identifier)

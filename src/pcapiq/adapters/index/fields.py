@@ -118,6 +118,8 @@ INDEX_FIELDS: tuple[IndexField, ...] = (
     IndexField("frame.protocols", "protocols", "TEXT", to_text),
     # Radio. radiotap.length is the capture's own header, which was never on air.
     IndexField("radiotap.length", "radio_header_len", "INTEGER", to_int),
+    # The radio says the checksum was wrong: any part of the frame may be garbled.
+    IndexField("radiotap.flags.badfcs", "damaged", "INTEGER", to_bool),
     IndexField("wlan_radio.channel", "channel", "INTEGER", to_int),
     IndexField("wlan_radio.frequency", "frequency", "INTEGER", to_int),
     IndexField("wlan_radio.signal_dbm", "signal_dbm", "INTEGER", to_int),
@@ -183,6 +185,8 @@ INDEX_FIELDS: tuple[IndexField, ...] = (
     IndexField("dhcp.id", "dhcp_id", "INTEGER", to_int),
     IndexField("dhcp.option.dhcp", "dhcp_type", "INTEGER", to_int),
     IndexField("arp.opcode", "arp_opcode", "INTEGER", to_int),
+    IndexField("arp.src.hw_mac", "arp_src_mac", "TEXT", to_mac),
+    IndexField("arp.src.proto_ipv4", "arp_src_ip", "TEXT", to_text),
     # Wireshark's Info column. Keep this last: it is free text, and the last
     # column of a row may safely contain the separator.
     IndexField("_ws.col.info", "info", "TEXT", to_raw, fallbacks=("_ws.col.Info",)),

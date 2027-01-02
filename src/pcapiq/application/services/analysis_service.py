@@ -111,6 +111,7 @@ class AnalysisService:
                 "maximum": largest,
             },
             "protocols": sorted(protocols),
+            "file_problem": info["file_problem"],
         }
 
     def metadata(self, capture_id: str) -> dict[str, Any]:
@@ -152,6 +153,7 @@ class AnalysisService:
             "duration_seconds": duration,
             "interface_count": metadata_number(info, "number_of_interfaces_in_file", int),
             "interfaces": interfaces,
+            "file_problem": info["file_problem"],
         }
 
     def time_range(self, capture_id: str, bucket_count: int = 20) -> dict[str, Any]:
@@ -160,6 +162,14 @@ class AnalysisService:
         capture = self._repository.get(capture_id)
         info = self._tshark.capinfos(capture)
         start, end, duration = base_time_values(info)
+        if start is None or end is None:  # Capinfos says nothing about a damaged file
+            with self._index.get(capture).connect() as db:
+                start, end = db.execute(
+                    "SELECT MIN(time_epoch), MAX(time_epoch) FROM packets"
+                ).fetchone()
+            if not end:  # no packet has a time
+                start = end = None
+            duration = end - start if start is not None else None
         distribution: list[dict[str, Any]] = []
 
         if start is not None and end is not None:
@@ -204,6 +214,7 @@ class AnalysisService:
             "strict_time_order": info.get("strict_time_order"),
             "bucket_count": bucket_count,
             "distribution": distribution,
+            "file_problem": info["file_problem"],
         }
 
     def validate(self, capture_id: str, example_limit: int = 20) -> dict[str, Any]:
@@ -243,8 +254,9 @@ class AnalysisService:
         )
         return {
             "capture_id": capture.capture_id,
-            "valid": serious_count == 0,
+            "valid": serious_count == 0 and info["file_problem"] is None,
             "readable": True,
+            "file_problem": info["file_problem"],
             "packet_count": metadata_number(info, "number_of_packets", int),
             "strict_time_order": chronological,
             "issues_are_overlapping": True,

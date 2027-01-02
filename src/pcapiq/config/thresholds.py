@@ -42,8 +42,8 @@ THRESHOLD_DESCRIPTIONS: Mapping[str, str] = MappingProxyType(
     {
         "low_signal_dbm": "Average received signal (dBm) below which a device is flagged as weak.",
         "very_low_signal_dbm": "Average received signal (dBm) below which a weak signal is critical.",
-        "high_retry_rate": "Fraction of data frames with the retry bit set that is flagged.",
-        "very_high_retry_rate": "Retry fraction above which a retry finding is critical.",
+        "high_retry_rate": "Fraction of data frames with the retry bit set that is flagged once enough frames prove it.",
+        "very_high_retry_rate": "Retry fraction above which a proven retry finding is critical.",
         "min_frames_for_rates": "Minimum frames before signal or retry rates are judged.",
         "slow_connection_ms": "Time to join a network (authentication through DHCP) that is flagged.",
         "high_channel_utilization": "Fraction of a channel's time filled by captured frames that is flagged.",

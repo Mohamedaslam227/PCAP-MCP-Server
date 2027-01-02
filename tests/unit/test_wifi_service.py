@@ -1,40 +1,16 @@
 """WifiService tests against a hand-built index (no TShark needed)."""
 
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-import sqlite3
 import unittest
 
 from pcapiq.adapters.file_handlers.capture_repository import InMemoryCaptureRepository
-from pcapiq.adapters.index.fields import INDEX_FIELDS
 from pcapiq.application.services.wifi_service import WifiService
 from pcapiq.config.thresholds import load_thresholds
 from pcapiq.schemas.models import CaptureInfo
+from tests.unit.fake_index import FakeIndex
 
 AP = "00:11:22:33:44:01"
-
-
-class FakeIndex:
-    def __init__(self) -> None:
-        self.db = sqlite3.connect(":memory:")
-        self.db.row_factory = sqlite3.Row
-        columns = ", ".join(f"{field.column} {field.sql_type}" for field in INDEX_FIELDS)
-        self.db.execute(f"CREATE TABLE packets ({columns})")
-
-    def add(self, **values: object) -> None:
-        self.db.execute(
-            f"INSERT INTO packets ({', '.join(values)}) VALUES ({', '.join('?' for _ in values)})",
-            tuple(values.values()),
-        )
-
-    def get(self, capture: CaptureInfo) -> "FakeIndex":
-        return self
-
-    @contextmanager
-    def connect(self) -> Iterator[sqlite3.Connection]:
-        yield self.db
 
 
 def client_mac(number: int) -> str:
@@ -96,6 +72,25 @@ class WifiClientTests(unittest.TestCase):
             ],
         )
 
+    def test_a_few_retries_in_a_short_capture_are_not_a_problem(self) -> None:
+        for retries, frames, severity in (
+            (3, 20, None),  # 15%, but it may well be 5%
+            (300, 2000, "warning"),  # the same rate, and now certain
+            (30, 100, "warning"),  # surely above 10%, not surely above 25%
+            (300, 1000, "critical"),
+        ):
+            with self.subTest(retries=retries, frames=frames):
+                wifi, index = build(0)
+                mac = client_mac(1)
+                for number in range(frames):
+                    index.add(subtype=0x28, ta=mac, bssid=AP, retry=int(number < retries))
+                result = wifi.clients("x")
+                client = result["clients"][0]
+                self.assertEqual(client["retry_rate"], retries / frames)
+                self.assertLess(client["retry_rate_at_least"], client["retry_rate"])
+                found = [item["severity"] for item in result["findings"]]
+                self.assertEqual(found, [severity] if severity else [])
+
     def test_query_count_does_not_grow_with_clients(self) -> None:
         counts = []
         for client_count in (2, 200):
@@ -105,6 +100,23 @@ class WifiClientTests(unittest.TestCase):
             self.assertEqual(service.clients("x", "", 1000)["client_count"], client_count)
             counts.append(len(statements))
         self.assertEqual(counts[0], counts[1])
+
+
+class NetworkTests(unittest.TestCase):
+    def test_fast_roaming_needs_a_matching_key_type(self) -> None:
+        for akms, expected in (("2", True), ("1,5", True), ("2,4", False), ("13", False)):
+            with self.subTest(akms=akms):
+                wifi, index = build(0)
+                beacon = {"subtype": 0x08, "bssid": AP, "ssid": "Lab", "privacy": 1}
+                index.add(**beacon, rsn_akms=akms, mobility_domain=1)
+                found = [item["id"] for item in wifi.networks("x")["findings"]]
+                self.assertEqual("CFG-FT-WITHOUT-KEY-TYPE" in found, expected)
+
+    def test_fast_roaming_on_an_open_network_needs_no_key_type(self) -> None:
+        wifi, index = build(0)
+        index.add(subtype=0x08, bssid=AP, ssid="Guest", privacy=0, mobility_domain=1)
+        found = [item["id"] for item in wifi.networks("x")["findings"]]
+        self.assertEqual(found, ["SEC-OPEN-NETWORK"])
 
 
 if __name__ == "__main__":
