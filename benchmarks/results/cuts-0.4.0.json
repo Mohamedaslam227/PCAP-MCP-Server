@@ -1,0 +1,120 @@
+[
+  {
+    "capture": "wifi_healthy.pcap",
+    "cuts": {
+      "start": 133,
+      "stop": 133,
+      "missed": 52,
+      "short": 85
+    },
+    "false_alarms": {},
+    "examples": {}
+  },
+  {
+    "capture": "owe.pcapng",
+    "cuts": {
+      "start": 106,
+      "stop": 106,
+      "missed": 8,
+      "short": 58
+    },
+    "false_alarms": {},
+    "examples": {}
+  },
+  {
+    "capture": "wpa-Induction.pcap",
+    "cuts": {
+      "start": 546,
+      "stop": 546,
+      "missed": 8,
+      "short": 522
+    },
+    "false_alarms": {},
+    "examples": {}
+  },
+  {
+    "capture": "wpa-eap-tls.pcap",
+    "cuts": {
+      "start": 85,
+      "stop": 85,
+      "missed": 25,
+      "short": 37
+    },
+    "false_alarms": {},
+    "examples": {}
+  },
+  {
+    "capture": "wpa1-gtk-rekey.pcapng",
+    "cuts": {
+      "start": 98,
+      "stop": 98,
+      "missed": 11,
+      "short": 50
+    },
+    "false_alarms": {},
+    "examples": {}
+  },
+  {
+    "capture": "wpa2-ft-eap.pcapng",
+    "cuts": {
+      "start": 35,
+      "stop": 35,
+      "missed": 27
+    },
+    "false_alarms": {},
+    "examples": {}
+  },
+  {
+    "capture": "wpa2-ft-psk.pcapng",
+    "cuts": {
+      "start": 32,
+      "stop": 32,
+      "missed": 12
+    },
+    "false_alarms": {},
+    "examples": {}
+  },
+  {
+    "capture": "wpa2-psk-mfp.pcapng",
+    "cuts": {
+      "start": 17,
+      "stop": 17,
+      "missed": 8
+    },
+    "false_alarms": {},
+    "examples": {}
+  },
+  {
+    "capture": "wpa3-sae.pcapng",
+    "cuts": {
+      "start": 142,
+      "stop": 142,
+      "missed": 10,
+      "short": 94
+    },
+    "false_alarms": {},
+    "examples": {}
+  },
+  {
+    "capture": "wpa3-suiteb-192.pcapng",
+    "cuts": {
+      "start": 96,
+      "stop": 96,
+      "missed": 39,
+      "short": 48
+    },
+    "false_alarms": {},
+    "examples": {}
+  },
+  {
+    "capture": "wpa_ptk_extended_key_id.pcap",
+    "cuts": {
+      "start": 124,
+      "stop": 124,
+      "missed": 8,
+      "short": 76
+    },
+    "false_alarms": {},
+    "examples": {}
+  }
+]

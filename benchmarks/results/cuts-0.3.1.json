@@ -1,0 +1,320 @@
+[
+  {
+    "capture": "wifi_healthy.pcap",
+    "cuts": {
+      "start": 133,
+      "stop": 133,
+      "missed": 52,
+      "short": 85
+    },
+    "false_alarms": {
+      "start": 133,
+      "stop": 106,
+      "missed": 52,
+      "short": 66
+    },
+    "examples": {
+      "start": {
+        "cut": [
+          2
+        ],
+        "alarm": "Clients failed to connect at key_handshake (2 affected). For example: Attempt 1 to join 'HomePSK' (00:11:22:33:99:01) failed at key_handshake: message 4 of the 4-way handshake is missing"
+      },
+      "stop": {
+        "cut": [
+          8
+        ],
+        "alarm": "Client ea:ea:ea:00:00:01 never completed the 4-way handshake (messages seen: M1)"
+      },
+      "missed": {
+        "cut": [
+          4
+        ],
+        "alarm": "Clients failed to connect at key_handshake (2 affected). For example: Attempt 1 to join 'HomePSK' (00:11:22:33:99:01) failed at key_handshake: message 4 of the 4-way handshake is missing"
+      },
+      "short": {
+        "cut": [
+          1,
+          51
+        ],
+        "alarm": "Client ea:ea:ea:00:00:01 retransmits 14% of its data frames (threshold 10%)"
+      }
+    }
+  },
+  {
+    "capture": "owe.pcapng",
+    "cuts": {
+      "start": 106,
+      "stop": 106,
+      "missed": 8,
+      "short": 58
+    },
+    "false_alarms": {
+      "stop": 3,
+      "missed": 1
+    },
+    "examples": {
+      "stop": {
+        "cut": [
+          26
+        ],
+        "alarm": "Client 02:00:00:00:01:00 never completed the 4-way handshake (messages seen: M1)"
+      },
+      "missed": {
+        "cut": [
+          29
+        ],
+        "alarm": "Client 02:00:00:00:01:00 never completed the 4-way handshake (messages seen: M1, M2, M3)"
+      }
+    }
+  },
+  {
+    "capture": "wpa-Induction.pcap",
+    "cuts": {
+      "start": 546,
+      "stop": 546,
+      "missed": 8,
+      "short": 522
+    },
+    "false_alarms": {
+      "stop": 36,
+      "missed": 1,
+      "short": 3
+    },
+    "examples": {
+      "stop": {
+        "cut": [
+          87
+        ],
+        "alarm": "Client 00:0d:93:82:36:3a never completed the 4-way handshake (messages seen: M1)"
+      },
+      "missed": {
+        "cut": [
+          94
+        ],
+        "alarm": "Client 00:0d:93:82:36:3a never completed the 4-way handshake (messages seen: M1, M2, M3)"
+      },
+      "short": {
+        "cut": [
+          39,
+          89
+        ],
+        "alarm": "Client 00:0d:93:82:36:3a never completed the 4-way handshake (messages seen: M1)"
+      }
+    }
+  },
+  {
+    "capture": "wpa-eap-tls.pcap",
+    "cuts": {
+      "start": 85,
+      "stop": 85,
+      "missed": 25,
+      "short": 37
+    },
+    "false_alarms": {
+      "stop": 22,
+      "missed": 1
+    },
+    "examples": {
+      "stop": {
+        "cut": [
+          2
+        ],
+        "alarm": "Attempt 1 to join 10:6f:3f:0e:33:3c failed at eap: 802.1X: the client stopped answering (a common cause is an untrusted server certificate)"
+      },
+      "missed": {
+        "cut": [
+          25
+        ],
+        "alarm": "Client 24:77:03:d2:5e:a8 never completed the 4-way handshake (messages seen: M1, M2, M3)"
+      }
+    }
+  },
+  {
+    "capture": "wpa1-gtk-rekey.pcapng",
+    "cuts": {
+      "start": 98,
+      "stop": 98,
+      "missed": 11,
+      "short": 50
+    },
+    "false_alarms": {
+      "stop": 7
+    },
+    "examples": {
+      "stop": {
+        "cut": [
+          13
+        ],
+        "alarm": "Client 38:78:62:0c:e7:d2 never completed the 4-way handshake (messages seen: M1)"
+      }
+    }
+  },
+  {
+    "capture": "wpa2-ft-eap.pcapng",
+    "cuts": {
+      "start": 35,
+      "stop": 35,
+      "missed": 27
+    },
+    "false_alarms": {
+      "stop": 20,
+      "missed": 1
+    },
+    "examples": {
+      "stop": {
+        "cut": [
+          11
+        ],
+        "alarm": "Attempt 1 to join 'wireshark-ft-eap' (02:00:00:00:01:00) failed at eap: 802.1X: the AP or its RADIUS server stopped answering"
+      },
+      "missed": {
+        "cut": [
+          32
+        ],
+        "alarm": "Client 02:00:00:00:02:00 never completed the 4-way handshake (messages seen: M1, M2, M3)"
+      }
+    }
+  },
+  {
+    "capture": "wpa2-ft-psk.pcapng",
+    "cuts": {
+      "start": 32,
+      "stop": 32,
+      "missed": 12
+    },
+    "false_alarms": {
+      "stop": 3,
+      "missed": 1
+    },
+    "examples": {
+      "stop": {
+        "cut": [
+          9
+        ],
+        "alarm": "Client 02:00:00:00:02:00 never completed the 4-way handshake (messages seen: M1)"
+      },
+      "missed": {
+        "cut": [
+          12
+        ],
+        "alarm": "Client 02:00:00:00:02:00 never completed the 4-way handshake (messages seen: M1, M2, M3)"
+      }
+    }
+  },
+  {
+    "capture": "wpa2-psk-mfp.pcapng",
+    "cuts": {
+      "start": 17,
+      "stop": 17,
+      "missed": 8
+    },
+    "false_alarms": {
+      "stop": 3,
+      "missed": 1
+    },
+    "examples": {
+      "stop": {
+        "cut": [
+          6
+        ],
+        "alarm": "Client 02:00:00:00:02:00 never completed the 4-way handshake (messages seen: M1)"
+      },
+      "missed": {
+        "cut": [
+          9
+        ],
+        "alarm": "Client 02:00:00:00:02:00 never completed the 4-way handshake (messages seen: M1, M2, M3)"
+      }
+    }
+  },
+  {
+    "capture": "wpa3-sae.pcapng",
+    "cuts": {
+      "start": 142,
+      "stop": 142,
+      "missed": 10,
+      "short": 94
+    },
+    "false_alarms": {
+      "stop": 6,
+      "missed": 1
+    },
+    "examples": {
+      "stop": {
+        "cut": [
+          6
+        ],
+        "alarm": "Attempt 1 to join 'Wireshark-SAE' (9c:d6:43:32:b9:f1) failed at authentication: the authentication exchange stopped before the AP accepted it"
+      },
+      "missed": {
+        "cut": [
+          15
+        ],
+        "alarm": "Client 9c:d6:43:e7:bb:68 never completed the 4-way handshake (messages seen: M1, M2, M3)"
+      }
+    }
+  },
+  {
+    "capture": "wpa3-suiteb-192.pcapng",
+    "cuts": {
+      "start": 96,
+      "stop": 96,
+      "missed": 39,
+      "short": 48
+    },
+    "false_alarms": {
+      "stop": 40,
+      "missed": 3,
+      "short": 8
+    },
+    "examples": {
+      "stop": {
+        "cut": [
+          16
+        ],
+        "alarm": "Attempt 1 to join 'test-suite-b' (02:00:00:00:03:00) failed at eap: 802.1X: the AP or its RADIUS server stopped answering"
+      },
+      "missed": {
+        "cut": [
+          50
+        ],
+        "alarm": "Attempt 1 to join 'test-suite-b' (02:00:00:00:03:00) failed at key_handshake: message 4 of the 4-way handshake is missing"
+      },
+      "short": {
+        "cut": [
+          17,
+          67
+        ],
+        "alarm": "Attempt 2 to join 02:00:00:00:03:00 failed at key_handshake: the AP did not accept message 2 of the 4-way handshake, which usually means a wrong passphrase"
+      }
+    }
+  },
+  {
+    "capture": "wpa_ptk_extended_key_id.pcap",
+    "cuts": {
+      "start": 124,
+      "stop": 124,
+      "missed": 8,
+      "short": 76
+    },
+    "false_alarms": {
+      "stop": 6,
+      "missed": 1
+    },
+    "examples": {
+      "stop": {
+        "cut": [
+          13
+        ],
+        "alarm": "Client 02:00:00:00:00:00 never completed the 4-way handshake (messages seen: M1)"
+      },
+      "missed": {
+        "cut": [
+          19
+        ],
+        "alarm": "Client 02:00:00:00:00:00 never completed the 4-way handshake (messages seen: M1, M2, M3)"
+      }
+    }
+  }
+]
