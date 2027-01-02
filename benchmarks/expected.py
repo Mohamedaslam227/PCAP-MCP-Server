@@ -41,6 +41,7 @@ SYNTHETIC: dict[str, set[tuple[str, str]]] = {
     },
     "wifi_office.pcap": {
         ("SEC-WEP", "00:11:22:33:44:04"),
+        ("SEC-UNENCRYPTED-DATA", "00:11:22:33:44:01"),
         ("SEC-OPEN-NETWORK", "00:11:22:33:44:02"),
         ("CONN-ATTEMPT-FAILED", "aa:aa:aa:00:00:03"),
         ("CONN-DISCONNECT", "aa:aa:aa:00:00:03"),

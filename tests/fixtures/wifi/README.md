@@ -16,7 +16,7 @@ python scripts/make_wifi_fixtures.py
 
 | BSSID | SSID | Channel | Security | Beacon signal | Expected findings |
 |---|---|---|---|---|---|
-| `00:11:22:33:44:01` | CorpNet | 36 (5 GHz) | WPA2-Personal (PSK) | -50 dBm | none |
+| `00:11:22:33:44:01` | CorpNet | 36 (5 GHz) | WPA2-Personal (PSK) | -50 dBm | `SEC-UNENCRYPTED-DATA` |
 | `00:11:22:33:44:02` | GuestOpen | 6 | Open | -65 dBm | `SEC-OPEN-NETWORK` |
 | `00:11:22:33:44:03` | *(hidden)* | 11 | WPA2-Personal (PSK) | -72 dBm | `CFG-HIDDEN-SSID`, `RF-WEAK-AP-SIGNAL` |
 | `00:11:22:33:44:04` | LegacyWEP | 1 | WEP | -83 dBm | `SEC-WEP`, `RF-WEAK-AP-SIGNAL` |
@@ -24,7 +24,8 @@ python scripts/make_wifi_fixtures.py
 Each AP sends 20 beacons. CorpNet's beacons also advertise optional management
 frame protection, 802.11r (mobility domain `0x1234`), and a BSS Load element
 with 7 stations and channel utilization 128/255 (50.2%). The other networks
-advertise none of these.
+advertise none of these. All 250 data frames on CorpNet are sent without
+encryption, although it is a WPA2 network.
 
 | Client | Story | Expected findings |
 |---|---|---|

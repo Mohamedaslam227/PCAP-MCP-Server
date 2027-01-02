@@ -63,6 +63,9 @@ KINDS: dict[str, _Kind] = {
     "SEC-MIXED-SECURITY": _Kind(
         "Network names offered with different security", "get_wifi_networks", "network"
     ),
+    "SEC-UNENCRYPTED-DATA": _Kind(
+        "Protected networks that send data unencrypted", "get_wifi_networks", "network"
+    ),
     "SEC-OPEN-NETWORK": _Kind("Networks without encryption", "get_wifi_networks", "network"),
     "SEC-WEP": _Kind("Networks using WEP", "get_wifi_networks", "network"),
     "SEC-NO-PMF": _Kind(

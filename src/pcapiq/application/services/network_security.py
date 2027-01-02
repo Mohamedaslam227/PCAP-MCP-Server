@@ -1,7 +1,7 @@
 """Security findings that need more than one network or frame to see.
 
-Deauthentication floods, one SSID offered with different security, and networks
-whose management frames can be forged. ``WifiService.networks`` runs them over
+Deauthentication floods, one SSID offered with different security, readable data
+on a protected network, and networks whose management frames can be forged. ``WifiService.networks`` runs them over
 every network in the capture, not only the ones it lists.
 """
 
@@ -22,6 +22,11 @@ PERSONAL = frozenset(
 # A forged frame rarely arrives as strong as the AP's own. Small differences are normal.
 SPOOFED_SIGNAL_DIFFERENCE_DB = 15
 MIN_SIGNAL_SAMPLES = 5
+# Ordinary traffic that could be read. Login frames (EAPOL) are never encrypted at first.
+READABLE_DATA = (
+    "subtype BETWEEN 32 AND 47 AND protected = 0 AND (protocols || ':' LIKE '%:ip:%' "
+    "OR protocols || ':' LIKE '%:ipv6:%' OR protocols || ':' LIKE '%:arp:%')"
+)
 MAX_BSSIDS_IN_FILTER = 20
 MAX_NAMES = 5
 
@@ -45,6 +50,7 @@ def security_findings(
     return [
         *_deauth_floods(db, {item.bssid: item for item in networks}, floods_per_second),
         *(finding for ssid, items in by_ssid.items() for finding in _mixed(db, ssid, items)),
+        *_readable_data(db, {item.bssid: item for item in networks}),
         *_unprotected(db, networks),
     ]
 
@@ -164,6 +170,48 @@ def _mixed(db: sqlite3.Connection, ssid: str, networks: Sequence[NetworkSecurity
             evidence=_advertisements(db, suspects),
         )
     ]
+
+
+def _readable_data(db: sqlite3.Connection, networks: dict[str, NetworkSecurity]) -> list[Finding]:
+    """Data sent in the clear although the network says it is encrypted."""
+    findings = []
+    for bssid, frames, senders in db.execute(
+        f"SELECT bssid, COUNT(*), COUNT(DISTINCT ta) FROM packets WHERE {READABLE_DATA} "
+        "AND bssid IS NOT NULL GROUP BY bssid ORDER BY bssid"
+    ).fetchall():
+        network = networks.get(bssid)
+        if network is None or network.security == "Open":
+            continue
+        label = f"'{network.ssid}' ({bssid})" if network.ssid else bssid
+        examples = db.execute(
+            f"SELECT number FROM packets WHERE bssid = ? AND {READABLE_DATA} "
+            f"ORDER BY number LIMIT {MAX_EXAMPLE_FRAMES}",
+            (bssid,),
+        )
+        findings.append(
+            Finding(
+                id="SEC-UNENCRYPTED-DATA",
+                severity="critical",
+                category="security",
+                subject=bssid,
+                title=(
+                    f"{frames} data frame(s) from {senders} device(s) on {label} are not encrypted, "
+                    f"although the network advertises {network.security}; anyone nearby can read "
+                    "them"
+                ),
+                confidence="high",
+                metrics={"frames": frames, "senders": senders},
+                evidence=Evidence(
+                    display_filter=(
+                        f"wlan.bssid == {bssid} && wlan.fc.type == 2 && wlan.fc.protected == 0 && "
+                        "(ip || ipv6 || arp)"
+                    ),
+                    frame_count=frames,
+                    example_frames=tuple(row[0] for row in examples),
+                ),
+            )
+        )
+    return findings
 
 
 def _unprotected(db: sqlite3.Connection, networks: Sequence[NetworkSecurity]) -> list[Finding]:

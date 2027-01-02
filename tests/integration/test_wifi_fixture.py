@@ -113,6 +113,7 @@ class WifiFixtureTests(unittest.TestCase):
             ids,
             {
                 ("SEC-WEP", "00:11:22:33:44:04"),
+                ("SEC-UNENCRYPTED-DATA", "00:11:22:33:44:01"),
                 ("SEC-OPEN-NETWORK", "00:11:22:33:44:02"),
                 ("CFG-HIDDEN-SSID", "00:11:22:33:44:03"),
                 ("SEC-NO-PMF", "00:11:22:33:44:03"),
@@ -121,6 +122,8 @@ class WifiFixtureTests(unittest.TestCase):
             },
         )
         self.assertEqual(result["findings"][0]["severity"], "critical")
+        readable = next(item for item in result["findings"] if item["id"] == "SEC-UNENCRYPTED-DATA")
+        self.assertEqual(readable["metrics"], {"frames": 250, "senders": 3})
         self.assert_evidence_matches_wireshark(result["findings"])
 
     def test_clients(self) -> None:
