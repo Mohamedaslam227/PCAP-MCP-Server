@@ -126,5 +126,21 @@ class WifiClientTests(unittest.TestCase):
         self.assertEqual(counts[0], counts[1])
 
 
+class NetworkTests(unittest.TestCase):
+    def test_fast_roaming_needs_a_matching_key_type(self) -> None:
+        for akms, expected in (("2", True), ("1,5", True), ("2,4", False), ("13", False)):
+            with self.subTest(akms=akms):
+                wifi, index = build(0)
+                index.add(subtype=0x08, bssid=AP, ssid="Lab", rsn_akms=akms, mobility_domain=1)
+                found = [item["id"] for item in wifi.networks("x")["findings"]]
+                self.assertEqual("CFG-FT-WITHOUT-KEY-TYPE" in found, expected)
+
+    def test_fast_roaming_on_an_open_network_needs_no_key_type(self) -> None:
+        wifi, index = build(0)
+        index.add(subtype=0x08, bssid=AP, ssid="Guest", mobility_domain=1)
+        found = [item["id"] for item in wifi.networks("x")["findings"]]
+        self.assertEqual(found, ["SEC-OPEN-NETWORK"])
+
+
 if __name__ == "__main__":
     unittest.main()

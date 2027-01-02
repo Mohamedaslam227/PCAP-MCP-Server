@@ -48,10 +48,17 @@ AKM_NAMES = {
     9: "FT-SAE",
     11: "802.1X-Suite-B",
     12: "802.1X-Suite-B-192",
+    13: "FT-802.1X-SHA384",
+    16: "FT-FILS-SHA256",
+    17: "FT-FILS-SHA384",
     18: "OWE",
+    19: "FT-PSK-SHA384",
+    20: "PSK-SHA384",
     24: "SAE-EXT-KEY",
     25: "FT-SAE-EXT-KEY",
 }
+# Key types a client can use for 802.11r fast roaming.
+FT_AKMS = frozenset(akm for akm, name in AKM_NAMES.items() if name.startswith("FT-"))
 
 REASON_HANDSHAKE_TIMEOUT = 15
 REASON_CODES = {
@@ -76,8 +83,8 @@ def security_label(privacy: bool, rsn_akms: set[int], wpa: bool) -> str:
     """Name the security mode from the privacy bit, the RSN AKMs, and any WPA element."""
     if rsn_akms:
         sae = rsn_akms & {8, 9, 24, 25}
-        psk = rsn_akms & {2, 4, 6}
-        enterprise = rsn_akms & {1, 3, 5, 11, 12}
+        psk = rsn_akms & {2, 4, 6, 19, 20}
+        enterprise = rsn_akms & {1, 3, 5, 11, 12, 13}
         if rsn_akms == {18}:
             return "OWE (Enhanced Open)"
         if sae and psk:
@@ -422,6 +429,29 @@ class WifiService:
                         + (f"; probe responses reveal it as '{ssid}'" if ssid else "")
                     ),
                     confidence="high",
+                    evidence=_evidence(db, beacon_filter, beacon_where, beacon_params),
+                )
+            )
+        if (
+            network.beacon_count
+            and network.fast_transition
+            and network.rsn_akms
+            and not network.rsn_akms & FT_AKMS
+        ):
+            offered = ", ".join(AKM_NAMES.get(akm, str(akm)) for akm in sorted(network.rsn_akms))
+            findings.append(
+                Finding(
+                    id="CFG-FT-WITHOUT-KEY-TYPE",
+                    severity="info",
+                    category="configuration",
+                    subject=bssid,
+                    title=(
+                        f"{label} advertises 802.11r fast roaming, but no key type that allows it "
+                        f"(only {offered}), so most clients log in again at every roam. Some "
+                        "Cisco networks do this on purpose (adaptive 802.11r)"
+                    ),
+                    confidence="high",
+                    metrics={"akm_suites": sorted(network.rsn_akms)},
                     evidence=_evidence(db, beacon_filter, beacon_where, beacon_params),
                 )
             )

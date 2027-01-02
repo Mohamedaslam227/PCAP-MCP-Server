@@ -36,10 +36,11 @@ def get_wifi_networks(capture_id: str, limit: int = 100) -> dict[str, Any]:
     and beacon signal strength at the capture point. When the AP advertises a
     BSS Load element, ``ap_reported_load`` gives its own station count and
     channel utilization; otherwise it is null. Findings flag open, WEP,
-    hidden, and weakly received networks, and data sent unencrypted on a
-    protected network; each finding includes a Wireshark display filter
-    matching exactly ``evidence.frame_count`` frames. The first call on a
-    capture builds a packet index; later calls reuse it.
+    hidden, and weakly received networks, data sent unencrypted on a protected
+    network, and 802.11r offered without a key type for it; each finding
+    includes a Wireshark display filter matching exactly
+    ``evidence.frame_count`` frames. The first call on a capture builds a
+    packet index; later calls reuse it.
 
     Args:
         capture_id: ID of a currently loaded capture.

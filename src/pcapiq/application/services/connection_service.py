@@ -106,7 +106,7 @@ DHCP_NAMES = {
 }
 DHCP_ACK, DHCP_NAK = 5, 6
 DHCP_FROM_SERVER = frozenset({2, 5, 6})
-PSK_AKMS = frozenset({2, 4, 6})
+PSK_AKMS = frozenset({2, 4, 6, 19, 20})
 
 JOIN_COLUMNS = (
     "number, time_epoch, subtype, ta, ra, bssid, auth_alg, auth_seq, status_code, reason_code, "

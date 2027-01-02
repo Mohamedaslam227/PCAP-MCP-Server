@@ -71,6 +71,9 @@ KINDS: dict[str, _Kind] = {
     "SEC-NO-PMF": _Kind(
         "Networks without management frame protection", "get_wifi_networks", "network"
     ),
+    "CFG-FT-WITHOUT-KEY-TYPE": _Kind(
+        "APs that advertise fast roaming without a key type for it", "get_wifi_networks", "network"
+    ),
     "CFG-HIDDEN-SSID": _Kind("Hidden networks", "get_wifi_networks", "network"),
     "RF-WEAK-AP-SIGNAL": _Kind(
         "APs received weakly at the capture point", "get_wifi_networks", "network"
