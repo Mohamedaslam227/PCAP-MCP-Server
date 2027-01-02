@@ -58,6 +58,9 @@ LOGIN = (
 class CutIndex:
     """A copy of an index that can be searched with some packets left out."""
 
+    damaged_frames = 0
+    file_problem = None
+
     def __init__(self, path: Path) -> None:
         self._db = sqlite3.connect(":memory:", isolation_level=None)
         source = sqlite3.connect(path)

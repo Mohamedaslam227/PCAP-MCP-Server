@@ -96,12 +96,13 @@ class RoamingService:
         validate_limit(limit)
         only = normalize_mac(client_mac, "client_mac") if client_mac else None
         capture = self._repository.get(capture_id)
-        with self._index.get(capture).connect() as db:
+        index = self._index.get(capture)
+        with index.connect() as db:
             access_points = _access_points(db)
             channels = [
                 row[0]
                 for row in db.execute(
-                    "SELECT DISTINCT channel FROM packets WHERE channel IS NOT NULL ORDER BY channel"
+                    "SELECT DISTINCT channel FROM intact_packets WHERE channel IS NOT NULL ORDER BY channel"
                 )
             ]
             attempts = {
@@ -139,7 +140,7 @@ class RoamingService:
             "clients": [self._summarize(mac, items) for mac, items in ordered[:limit]],
             "roams": [_describe(roam, access_points) for roam in roams[:limit]],
             "truncated": len(roams) > limit or len(ordered) > limit,
-            "findings": sort_findings(findings),
+            "findings": sort_findings(findings, index.damaged_frames),
             "thresholds_used": dict(self._thresholds),
         }
 
@@ -245,7 +246,7 @@ def _access_points(db: sqlite3.Connection) -> dict[str, _AccessPoint]:
         )
         for row in db.execute(
             "SELECT bssid, MAX(ssid) AS ssid, MAX(mobility_domain) AS mobility_domain, "
-            "MAX(frequency) AS frequency, MAX(channel) AS channel FROM packets "
+            "MAX(frequency) AS frequency, MAX(channel) AS channel FROM intact_packets "
             "WHERE bssid IS NOT NULL AND (subtype IN (0, 2, 5, 8) OR subtype BETWEEN 32 AND 47) "
             "GROUP BY bssid"
         )
@@ -309,7 +310,7 @@ def _source(
     if named is not None:  # the client says so itself in its reassociation request
         return named if named != attempt.bssid and is_unicast(named) else None
     last = db.execute(
-        "SELECT bssid, time_epoch FROM packets WHERE ta = ? AND number < ? "
+        "SELECT bssid, time_epoch FROM intact_packets WHERE ta = ? AND number < ? "
         "AND subtype BETWEEN 32 AND 47 AND bssid IS NOT NULL ORDER BY number DESC LIMIT 1",
         (mac, start["number"]),
     ).fetchone()
@@ -344,7 +345,7 @@ def _roams_from_data(
     rows = db.execute(
         "SELECT * FROM (SELECT number, time_epoch, ta, bssid, "
         "LAG(bssid) OVER client AS source, LAG(time_epoch) OVER client AS source_time "
-        f"FROM packets WHERE ta IS NOT NULL AND bssid IS NOT NULL AND ta != bssid AND {USER_DATA} "
+        f"FROM intact_packets WHERE ta IS NOT NULL AND bssid IS NOT NULL AND ta != bssid AND {USER_DATA} "
         f"{'AND ta = ? ' if only else ''}WINDOW client AS (PARTITION BY ta ORDER BY number)) "
         "WHERE source != bssid ORDER BY number",
         (only,) if only else (),
@@ -391,7 +392,7 @@ def _data_gap(db: sqlite3.Connection, roam: _Roam, end: int | None) -> float | N
         times = []
         for column in ("ta", "ra"):
             row = db.execute(
-                f"SELECT time_epoch FROM packets WHERE {column} = ? AND bssid = ? AND {USER_DATA} "
+                f"SELECT time_epoch FROM intact_packets WHERE {column} = ? AND bssid = ? AND {USER_DATA} "
                 f"AND {condition} ORDER BY number {order} LIMIT 1",
                 (roam.client, bssid, value),
             ).fetchone()
@@ -405,7 +406,9 @@ def _data_gap(db: sqlite3.Connection, roam: _Roam, end: int | None) -> float | N
     if before is None or after is None:
         return None
     if end is not None:
-        limit = db.execute("SELECT time_epoch FROM packets WHERE number = ?", (end,)).fetchone()[0]
+        limit = db.execute(
+            "SELECT time_epoch FROM intact_packets WHERE number = ?", (end,)
+        ).fetchone()[0]
         if after > limit:
             return None
     return round(max(0.0, after - before) * 1000, 1)

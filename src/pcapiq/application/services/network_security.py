@@ -35,7 +35,7 @@ MAX_NAMES = 5
 class NetworkSecurity:
     bssid: str
     ssid: str | None
-    security: str
+    security: str | None  # None when the capture does not show it
     management_frame_protection: str | None
     average_signal: float | None
 
@@ -45,7 +45,7 @@ def security_findings(
 ) -> list[Finding]:
     by_ssid: dict[str, list[NetworkSecurity]] = defaultdict(list)
     for network in networks:
-        if network.ssid:
+        if network.ssid and network.security:
             by_ssid[network.ssid].append(network)
     return [
         *_deauth_floods(db, {item.bssid: item for item in networks}, floods_per_second),
@@ -61,7 +61,7 @@ def _deauth_floods(
     frames: dict[str, list[sqlite3.Row]] = defaultdict(list)
     # Encrypted frames (802.11w) cannot be forged, and retries repeat an earlier frame.
     for row in db.execute(
-        "SELECT number, time_epoch, bssid, ta, ra, signal_dbm FROM packets "
+        "SELECT number, time_epoch, bssid, ta, ra, signal_dbm FROM intact_packets "
         "WHERE subtype IN (10, 12) AND protected = 0 AND retry = 0 AND bssid IS NOT NULL "
         "ORDER BY number"
     ):
@@ -140,7 +140,7 @@ def _most_within_a_second(times: Sequence[float]) -> int:
 def _mixed(db: sqlite3.Connection, ssid: str, networks: Sequence[NetworkSecurity]) -> list[Finding]:
     modes: dict[str, list[NetworkSecurity]] = defaultdict(list)
     for network in networks:
-        modes[network.security].append(network)
+        modes[network.security or ""].append(network)
     if len(modes) < 2:
         return []
     exposed = [item for mode in modes if mode in UNENCRYPTED for item in modes[mode]]
@@ -176,15 +176,15 @@ def _readable_data(db: sqlite3.Connection, networks: dict[str, NetworkSecurity])
     """Data sent in the clear although the network says it is encrypted."""
     findings = []
     for bssid, frames, senders in db.execute(
-        f"SELECT bssid, COUNT(*), COUNT(DISTINCT ta) FROM packets WHERE {READABLE_DATA} "
+        f"SELECT bssid, COUNT(*), COUNT(DISTINCT ta) FROM intact_packets WHERE {READABLE_DATA} "
         "AND bssid IS NOT NULL GROUP BY bssid ORDER BY bssid"
     ).fetchall():
         network = networks.get(bssid)
-        if network is None or network.security == "Open":
+        if network is None or network.security in (None, "Open"):
             continue
         label = f"'{network.ssid}' ({bssid})" if network.ssid else bssid
         examples = db.execute(
-            f"SELECT number FROM packets WHERE bssid = ? AND {READABLE_DATA} "
+            f"SELECT number FROM intact_packets WHERE bssid = ? AND {READABLE_DATA} "
             f"ORDER BY number LIMIT {MAX_EXAMPLE_FRAMES}",
             (bssid,),
         )
@@ -246,7 +246,7 @@ def _advertisements(db: sqlite3.Connection, networks: Sequence[NetworkSecurity])
     numbers = [
         row[0]
         for row in db.execute(
-            f"SELECT number FROM packets WHERE subtype IN (5, 8) AND bssid IN "
+            f"SELECT number FROM intact_packets WHERE subtype IN (5, 8) AND bssid IN "
             f"({', '.join('?' * len(bssids))}) ORDER BY number",
             bssids,
         )

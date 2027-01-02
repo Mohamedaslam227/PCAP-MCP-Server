@@ -27,7 +27,7 @@ def address_conflicts(db: sqlite3.Connection, only: set[str] | None = None) -> l
     claims: dict[str, list[tuple[int, str]]] = defaultdict(list)
     # A device that checks whether an address is free sends 0.0.0.0, which claims nothing.
     for number, mac, address in db.execute(
-        "SELECT number, arp_src_mac, arp_src_ip FROM packets WHERE arp_src_ip IS NOT NULL "
+        "SELECT number, arp_src_mac, arp_src_ip FROM intact_packets WHERE arp_src_ip IS NOT NULL "
         "AND arp_src_mac IS NOT NULL AND arp_src_ip != '0.0.0.0' ORDER BY number"
     ):
         claims[address].append((number, mac))

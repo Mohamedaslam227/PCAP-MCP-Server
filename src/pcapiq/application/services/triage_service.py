@@ -109,7 +109,8 @@ class TriageService:
     def diagnose(self, capture_id: str, limit: int = 20) -> dict[str, Any]:
         validate_limit(limit)
         capture = self._repository.get(capture_id)
-        with self._index.get(capture).connect() as db:
+        index = self._index.get(capture)
+        with index.connect() as db:
             packets, first, last, wifi_frames, truncated, encrypted, addresses = db.execute(
                 "SELECT COUNT(*), MIN(time_epoch), MAX(time_epoch), COUNT(subtype), "
                 "COALESCE(SUM(cap_len < len), 0), "
@@ -130,7 +131,7 @@ class TriageService:
                 "problem_count": 0,
                 "problems": [],
                 "truncated": False,
-                "limits": [],
+                "limits": [index.file_problem] if index.file_problem else [],
             }
 
         networks = self._wifi.networks(capture_id, MAX_LISTED)
@@ -145,6 +146,13 @@ class TriageService:
         ]
         problems = _rank(_without_restatements(findings))
         limits = _limits(networks, clients, connections, airtime, roaming, truncated)
+        if index.damaged_frames:
+            limits.append(
+                f"{index.damaged_frames} frame(s) were damaged on the air, and the radio marked "
+                "them as such. They count as airtime, but their contents were not used."
+            )
+        if index.file_problem:
+            limits.insert(0, index.file_problem)
         if encrypted and not addresses:
             limits.append(
                 "The data is encrypted, so IP addresses and DHCP could not be checked. "

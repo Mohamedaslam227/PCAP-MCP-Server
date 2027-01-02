@@ -118,6 +118,8 @@ INDEX_FIELDS: tuple[IndexField, ...] = (
     IndexField("frame.protocols", "protocols", "TEXT", to_text),
     # Radio. radiotap.length is the capture's own header, which was never on air.
     IndexField("radiotap.length", "radio_header_len", "INTEGER", to_int),
+    # The radio says the checksum was wrong: any part of the frame may be garbled.
+    IndexField("radiotap.flags.badfcs", "damaged", "INTEGER", to_bool),
     IndexField("wlan_radio.channel", "channel", "INTEGER", to_int),
     IndexField("wlan_radio.frequency", "frequency", "INTEGER", to_int),
     IndexField("wlan_radio.signal_dbm", "signal_dbm", "INTEGER", to_int),

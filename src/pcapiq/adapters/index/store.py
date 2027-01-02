@@ -44,7 +44,7 @@ from pcapiq.schemas.models import CaptureInfo
 
 from .fields import INDEX_FIELDS, LOOKUP_COLUMNS
 
-INDEX_VERSION = 8
+INDEX_VERSION = 9
 BATCH_SIZE = 5000
 INDEXED_COLUMNS = ("bssid", "ta", "ra", "subtype", "time_epoch")
 PURGE_INTERVAL_SECONDS = 3600.0
@@ -61,6 +61,8 @@ class CaptureIndex:
     built_at: str
     build_seconds: float | None = None
     multi_valued: frozenset[str] = frozenset()
+    damaged_frames: int = 0  # flagged by the radio as received with a wrong checksum
+    file_problem: str | None = None  # why the file could not be read to its end
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -249,6 +251,8 @@ class SqliteIndexStore:
                 columns_present=frozenset(json.loads(meta["columns_present"])),
                 built_at=meta["built_at"],
                 multi_valued=frozenset(json.loads(meta["multi_valued"])),
+                damaged_frames=int(meta["damaged_frames"]),
+                file_problem=meta["file_problem"] or None,
             )
         except (sqlite3.Error, KeyError, ValueError, OSError):
             logger.warning("Discarding unreadable capture index %s", path, exc_info=True)
@@ -281,10 +285,12 @@ class SqliteIndexStore:
                 field.column: name for field, name in extracted if field.column in LOOKUP_COLUMNS
             }
             multi_valued: set[str] = set()
+            problems: list[str] = []
             for row in self._tshark.iter_fields(
                 capture,
                 [name for _, name in extracted],
                 all_occurrences=True,
+                on_incomplete=problems.append,
             ):
                 if not row["frame.number"].isdigit():
                     continue  # not a packet row; a NULL key would invent a frame number
@@ -307,6 +313,15 @@ class SqliteIndexStore:
             for column in INDEXED_COLUMNS:
                 connection.execute(f"CREATE INDEX idx_{column} ON packets ({column})")
 
+            # Diagnosis reads this view. Without damaged frames it costs nothing.
+            damaged_frames = connection.execute(
+                "SELECT COUNT(*) FROM packets WHERE damaged"
+            ).fetchone()[0]
+            connection.execute(
+                "CREATE VIEW intact_packets AS SELECT * FROM packets"
+                + (" WHERE damaged IS NOT 1" if damaged_frames else "")
+            )
+
             built_at = datetime.now(UTC).isoformat()
             connection.executemany(
                 "INSERT INTO meta (key, value) VALUES (?, ?)",
@@ -316,6 +331,8 @@ class SqliteIndexStore:
                     ("columns_present", json.dumps(columns_present)),
                     ("multi_valued", json.dumps(sorted(multi_valued))),
                     ("built_at", built_at),
+                    ("damaged_frames", str(damaged_frames)),
+                    ("file_problem", problems[0] if problems else ""),
                     ("tshark_version", self._tshark.version()),
                     ("source_file", capture.file_path.name),
                 ],
@@ -338,6 +355,8 @@ class SqliteIndexStore:
             built_at=built_at,
             build_seconds=round(elapsed, 3),
             multi_valued=frozenset(multi_valued),
+            damaged_frames=damaged_frames,
+            file_problem=problems[0] if problems else None,
         )
 
     def _enforce_cache_limit(self, keep: Path) -> None:

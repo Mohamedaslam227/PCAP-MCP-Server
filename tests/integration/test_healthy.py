@@ -43,6 +43,9 @@ def tshark_available() -> bool:
 class CutIndex:
     """An index without some of its packets, as if the capture had not recorded them."""
 
+    damaged_frames = 0
+    file_problem = None
+
     def __init__(self, path: Path) -> None:
         with sqlite3.connect(path) as source:
             self._db = sqlite3.connect(":memory:")

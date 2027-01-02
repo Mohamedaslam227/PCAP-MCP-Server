@@ -103,7 +103,7 @@ class AirtimeService:
             bssids = {
                 row[0]
                 for row in db.execute(
-                    "SELECT DISTINCT bssid FROM packets WHERE subtype IN (?, ?)",
+                    "SELECT DISTINCT bssid FROM intact_packets WHERE subtype IN (?, ?)",
                     (SUBTYPE_BEACON, SUBTYPE_PROBE_RESPONSE),
                 )
             }
@@ -210,7 +210,7 @@ class AirtimeService:
         )
         if beacons > limits["high_beacon_airtime"]:
             senders = db.execute(
-                "SELECT COUNT(DISTINCT bssid), MIN(data_rate) FROM packets "
+                "SELECT COUNT(DISTINCT bssid), MIN(data_rate) FROM intact_packets "
                 "WHERE frequency = ? AND subtype = ?",
                 (item.frequency, SUBTYPE_BEACON),
             ).fetchone()

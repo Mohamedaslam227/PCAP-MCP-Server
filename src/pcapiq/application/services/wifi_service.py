@@ -106,6 +106,13 @@ def security_label(privacy: bool, rsn_akms: set[int], wpa: bool) -> str:
     return "Open"
 
 
+def describes_security(row: sqlite3.Row) -> bool:
+    """False when a beacon was cut, as it was captured, before its security settings."""
+    if row["privacy"] is None:
+        return False
+    return not row["privacy"] or row["cap_len"] is None or row["cap_len"] >= row["len"]
+
+
 def band_for(frequency: int | None) -> str | None:
     if frequency is None:
         return None
@@ -134,7 +141,7 @@ def _evidence(
     db: sqlite3.Connection, display_filter: str, where: str, params: tuple[Any, ...]
 ) -> Evidence:
     rows = db.execute(
-        f"SELECT number FROM packets WHERE {where} ORDER BY number", params
+        f"SELECT number FROM intact_packets WHERE {where} ORDER BY number", params
     ).fetchall()
     return evidence_from(display_filter, rows)
 
@@ -163,7 +170,7 @@ def _handshake_failed(db: sqlite3.Connection, mac: str, events: _ClientEvents) -
     if any(row["reason_code"] == REASON_HANDSHAKE_TIMEOUT for row in events.disconnects):
         return True
     encrypted = db.execute(
-        "SELECT 1 FROM packets WHERE ta = ? AND number > ? AND protected = 1 "
+        "SELECT 1 FROM intact_packets WHERE ta = ? AND number > ? AND protected = 1 "
         "AND subtype BETWEEN 32 AND 47 LIMIT 1",
         (mac, last["number"]),
     ).fetchone()
@@ -178,6 +185,9 @@ def _handshake_failed(db: sqlite3.Connection, mac: str, events: _ClientEvents) -
     )
 
 
+UNKNOWN_SECURITY = "Unknown (beacons cut short)"
+
+
 @dataclass
 class _Network:
     bssid: str
@@ -188,6 +198,7 @@ class _Network:
     beacon_count: int = 0
     probe_response_count: int = 0
     privacy: bool = False
+    describes_security: bool = False
     rsn_akms: set[int] = field(default_factory=set)
     wpa: bool = False
     mfp_capable: bool = False
@@ -207,10 +218,15 @@ def _mfp_label(network: _Network) -> str | None:
         return None
     if network.mfp_required:
         return "required"
+    if not network.mfp_capable and not network.describes_security:
+        return None
     return "optional" if network.mfp_capable else "none"
 
 
-def _security_of(network: _Network) -> str:
+def _security_of(network: _Network) -> str | None:
+    """None when every beacon was cut short before its security settings."""
+    if not (network.describes_security or network.rsn_akms or network.wpa):
+        return None
     return security_label(network.privacy, network.rsn_akms, network.wpa)
 
 
@@ -273,7 +289,7 @@ class WifiService:
                         "channel": channel,
                         "frequency_mhz": frequency,
                         "band": band_for(frequency),
-                        "security": security,
+                        "security": security or UNKNOWN_SECURITY,
                         "akm_suites": [
                             AKM_NAMES.get(akm, f"AKM {akm}") for akm in sorted(network.rsn_akms)
                         ],
@@ -321,16 +337,16 @@ class WifiService:
             "total_networks": len(networks),
             "truncated": len(networks) > limit,
             "networks": results,
-            "findings": sort_findings(findings),
+            "findings": sort_findings(findings, index.damaged_frames),
             "thresholds_used": {"low_signal_dbm": low_signal, "deauth_flood_per_second": flood},
         }
 
     def _collect_networks(self, db: sqlite3.Connection) -> dict[str, _Network]:
         networks: dict[str, _Network] = {}
         rows = db.execute(
-            "SELECT time_epoch, subtype, bssid, ssid, channel, ds_channel, frequency, signal_dbm, "
+            "SELECT len, cap_len, time_epoch, subtype, bssid, ssid, channel, ds_channel, frequency, signal_dbm, "
             "privacy, rsn_akms, wpa_version, mfp_capable, mfp_required, mobility_domain, "
-            "bss_station_count, bss_channel_utilization, beacon_interval FROM packets "
+            "bss_station_count, bss_channel_utilization, beacon_interval FROM intact_packets "
             "WHERE subtype IN (?, ?) AND bssid IS NOT NULL",
             (SUBTYPE_BEACON, SUBTYPE_PROBE_RESPONSE),
         )
@@ -357,6 +373,7 @@ class WifiService:
             if row["frequency"] is not None:
                 network.frequencies[row["frequency"]] += 1
             network.privacy = network.privacy or bool(row["privacy"])
+            network.describes_security = network.describes_security or describes_security(row)
             network.rsn_akms |= int_set(row["rsn_akms"])
             network.wpa |= row["wpa_version"] is not None
             network.mfp_capable = network.mfp_capable or bool(row["mfp_capable"])
@@ -382,7 +399,7 @@ class WifiService:
         network: _Network,
         ssid: str | None,
         hidden: bool,
-        security: str,
+        security: str | None,
         average_signal: float | None,
         low_signal: float,
     ) -> list[Finding]:
@@ -436,6 +453,7 @@ class WifiService:
         if (
             network.beacon_count
             and network.fast_transition
+            and network.describes_security
             and network.rsn_akms
             and not network.rsn_akms & FT_AKMS
         ):
@@ -499,7 +517,9 @@ class WifiService:
         with index.connect() as db:
             bssids = {
                 row[0]
-                for row in db.execute("SELECT DISTINCT bssid FROM packets WHERE bssid IS NOT NULL")
+                for row in db.execute(
+                    "SELECT DISTINCT bssid FROM intact_packets WHERE bssid IS NOT NULL"
+                )
                 if is_unicast(row[0])
             }
             ssid_by_bssid = self._ssid_by_bssid(db)
@@ -543,7 +563,7 @@ class WifiService:
             "total_clients": total,
             "truncated": total > limit,
             "clients": clients,
-            "findings": sort_findings(findings),
+            "findings": sort_findings(findings, index.damaged_frames),
             "thresholds_used": thresholds,
         }
 
@@ -551,7 +571,7 @@ class WifiService:
     def _ssid_by_bssid(db: sqlite3.Connection) -> dict[str, str]:
         counts: dict[str, Counter[str]] = {}
         for bssid, ssid in db.execute(
-            "SELECT bssid, ssid FROM packets WHERE subtype IN (?, ?) AND ssid IS NOT NULL AND ssid != ''",
+            "SELECT bssid, ssid FROM intact_packets WHERE subtype IN (?, ?) AND ssid IS NOT NULL AND ssid != ''",
             (SUBTYPE_BEACON, SUBTYPE_PROBE_RESPONSE),
         ):
             counts.setdefault(bssid, Counter())[ssid] += 1
@@ -566,7 +586,7 @@ class WifiService:
             "SUM(CASE WHEN subtype BETWEEN 32 AND 47 AND retry = 1 THEN 1 ELSE 0 END) AS data_retries, "
             "AVG(signal_dbm) AS signal_avg, MIN(signal_dbm) AS signal_min, "
             "MAX(signal_dbm) AS signal_max, COUNT(signal_dbm) AS signal_samples "
-            "FROM packets WHERE ta IS NOT NULL GROUP BY ta"
+            "FROM intact_packets WHERE ta IS NOT NULL GROUP BY ta"
         )
         return {
             row["mac"]: row for row in rows if is_unicast(row["mac"]) and row["mac"] not in bssids
@@ -578,7 +598,7 @@ class WifiService:
     ) -> dict[str, str]:
         counts: dict[str, Counter[str]] = {}
         for mac, bssid, frames in db.execute(
-            "SELECT ta, bssid, COUNT(*) FROM packets WHERE ta IS NOT NULL AND bssid IS NOT NULL "
+            "SELECT ta, bssid, COUNT(*) FROM intact_packets WHERE ta IS NOT NULL AND bssid IS NOT NULL "
             "AND bssid != ? GROUP BY ta, bssid",
             (BROADCAST,),
         ):
@@ -590,7 +610,7 @@ class WifiService:
     def _received_counts(db: sqlite3.Connection) -> dict[str, int]:
         return dict(
             db.execute(
-                "SELECT ra, COUNT(*) FROM packets WHERE ra IS NOT NULL GROUP BY ra"
+                "SELECT ra, COUNT(*) FROM intact_packets WHERE ra IS NOT NULL GROUP BY ra"
             ).fetchall()
         )
 
@@ -607,8 +627,8 @@ class WifiService:
         events: dict[str, _ClientEvents] = {}
         rows = db.execute(
             "SELECT number, time_epoch, subtype, reason_code, status_code, eapol_msg, ta, ra, sa, "
-            "da, bssid, protected, auth_seq, eap_code, dhcp_type "
-            "FROM packets WHERE eapol_msg IS NOT NULL OR subtype IN (?, ?) "
+            "da, bssid, protected, seq, auth_seq, eap_code, dhcp_type "
+            "FROM intact_packets WHERE eapol_msg IS NOT NULL OR subtype IN (?, ?) "
             "OR (subtype IN (?, ?, ?) AND status_code != 0) ORDER BY number",
             (*disconnect_types, *response_types),
         )

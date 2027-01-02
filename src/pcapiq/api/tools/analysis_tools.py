@@ -12,7 +12,8 @@ def get_capture_overview(capture_id: str) -> dict[str, Any]:
     first/last timestamps and duration, average packet, byte, and bit rates,
     minimum/average/maximum packet size, and every protocol layer observed.
     The first analysis call on a capture builds a packet index (one TShark
-    pass); later calls reuse it and return in milliseconds.
+    pass); later calls reuse it and return in milliseconds. ``file_problem``
+    says when the file is cut short or damaged, and so read only in part.
 
     Args:
         capture_id: ID of a currently loaded capture.
@@ -65,6 +66,7 @@ def validate_capture(capture_id: str, example_limit: int = 20) -> dict[str, Any]
     fields, severe decode errors, unsupported protocols, and strict
     chronological order. Each issue includes the Wireshark display filter
     used, so it can be reproduced in Wireshark. Issue categories can overlap.
+    ``file_problem`` says when the file is cut short or damaged.
 
     Args:
         capture_id: ID of a currently loaded capture.

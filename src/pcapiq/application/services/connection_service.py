@@ -30,6 +30,7 @@ from pcapiq.application.services.wifi_service import (
     SUBTYPE_DISASSOC,
     SUBTYPE_PROBE_RESPONSE,
     SUBTYPE_REASSOC_RESPONSE,
+    describes_security,
     evidence_from,
     int_set,
     is_unicast,
@@ -188,9 +189,10 @@ class ConnectionService:
         mac = normalize_mac(client_mac, "client_mac")
         capture = self._repository.get(capture_id)
         slow_ms = self._thresholds["slow_connection_ms"]
-        with self._index.get(capture).connect() as db:
+        index = self._index.get(capture)
+        with index.connect() as db:
             found = db.execute(
-                f"SELECT 1 FROM packets WHERE {INVOLVES_MAC} LIMIT 1", (mac,)
+                f"SELECT 1 FROM intact_packets WHERE {INVOLVES_MAC} LIMIT 1", (mac,)
             ).fetchone()
             attempts = split_attempts(mac, _connection_rows(db, mac))
             judged = _judge_all(db, mac, attempts, {}, slow_ms)
@@ -205,7 +207,7 @@ class ConnectionService:
             "outcomes": outcomes,
             "truncated": len(attempts) > limit,
             "attempts": results,
-            "findings": sort_findings(findings),
+            "findings": sort_findings(findings, index.damaged_frames),
             "thresholds_used": {"slow_connection_ms": slow_ms},
         }
 
@@ -216,7 +218,8 @@ class ConnectionService:
         outcomes = Counter[str]()
         findings: list[Finding] = []
         clients: set[str] = set()
-        with self._index.get(self._repository.get(capture_id)).connect() as db:
+        index = self._index.get(self._repository.get(capture_id))
+        with index.connect() as db:
             for mac, rows in join_rows_by_client(db, dhcp=True).items():
                 judged = _judge_all(db, mac, split_attempts(mac, rows), security, slow_ms)
                 if judged:
@@ -226,7 +229,7 @@ class ConnectionService:
         return {
             "clients": clients,
             "outcomes": {name: outcomes[name] for name in ("connected", "failed", "incomplete")},
-            "findings": sort_findings(findings),
+            "findings": sort_findings(findings, index.damaged_frames),
         }
 
 
@@ -234,7 +237,7 @@ Judged = tuple[dict[str, Any], list[Finding]]
 
 
 class Security(NamedTuple):
-    """What the capture shows about an AP. ``needs_keys`` is None when it never advertised."""
+    """What the capture shows about an AP. ``needs_keys`` is None when it does not say."""
 
     needs_keys: bool | None
     akms: set[int]
@@ -281,13 +284,13 @@ def join_rows_by_client(
     transactions: dict[int, set[str]] = defaultdict(set)
     if dhcp:
         for row in db.execute(
-            "SELECT DISTINCT dhcp_id, ta, sa, bssid FROM packets "
+            "SELECT DISTINCT dhcp_id, ta, sa, bssid FROM intact_packets "
             "WHERE dhcp_id IS NOT NULL AND dhcp_type IS NOT NULL"
         ):
             senders = {row["ta"], row["sa"]} - {row["bssid"]}
             transactions[row["dhcp_id"]] |= {mac for mac in senders if is_unicast(mac)}
     rows = db.execute(
-        f"SELECT {JOIN_COLUMNS} FROM packets WHERE subtype IN (0, 1, 2, 3, ?, ?, ?) "
+        f"SELECT {JOIN_COLUMNS} FROM intact_packets WHERE subtype IN (0, 1, 2, 3, ?, ?, ?) "
         "OR eap_code IS NOT NULL OR eapol_msg IS NOT NULL "
         f"{'OR dhcp_type IS NOT NULL ' if dhcp else ''}ORDER BY number",
         (SUBTYPE_AUTH, *DISCONNECTS),
@@ -310,10 +313,10 @@ def _connection_rows(db: sqlite3.Connection, mac: str) -> list[sqlite3.Row]:
     DHCP answers may be broadcast, so they are matched by transaction ID.
     """
     return db.execute(
-        f"SELECT {JOIN_COLUMNS} FROM packets "
+        f"SELECT {JOIN_COLUMNS} FROM intact_packets "
         f"WHERE ({INVOLVES_MAC} AND (subtype IN (0, 1, 2, 3, ?, ?, ?) OR eap_code IS NOT NULL "
         "OR eapol_msg IS NOT NULL)) OR (dhcp_type IS NOT NULL AND dhcp_id IN "
-        "(SELECT dhcp_id FROM packets WHERE dhcp_id IS NOT NULL AND ? IN (ta, sa))) ORDER BY number",
+        "(SELECT dhcp_id FROM intact_packets WHERE dhcp_id IS NOT NULL AND ? IN (ta, sa))) ORDER BY number",
         (mac, SUBTYPE_AUTH, *DISCONNECTS, mac),
     ).fetchall()
 
@@ -370,13 +373,15 @@ def advertised_security(db: sqlite3.Connection, bssid: str | None) -> Security:
     """What the AP advertises, and when it was last heard."""
     heard = last_heard(db, bssid)
     rows = db.execute(
-        "SELECT privacy, rsn_akms, wpa_version, ssid FROM packets WHERE bssid = ? AND subtype IN (?, ?)",
+        "SELECT len, cap_len, privacy, rsn_akms, wpa_version, ssid FROM intact_packets WHERE bssid = ? AND subtype IN (?, ?)",
         (bssid, SUBTYPE_BEACON, SUBTYPE_PROBE_RESPONSE),
     ).fetchall()
     if not rows:
         return Security(None, set(), None, heard)
     akms = set().union(*(int_set(row["rsn_akms"]) for row in rows))
-    keyed = bool(akms) or any(row["wpa_version"] for row in rows)
+    keyed: bool | None = bool(akms) or any(row["wpa_version"] for row in rows)
+    if not keyed and not any(describes_security(row) for row in rows):
+        keyed = None
     ssid = next((row["ssid"] for row in rows if row["ssid"]), None)
     return Security(keyed, akms, ssid, heard)
 
@@ -389,7 +394,7 @@ def first_data_frame(
     if following is not None:
         ends.append(following.all_frames()[0]["number"])
     return db.execute(
-        "SELECT number, time_epoch, protected FROM packets WHERE ta = ? AND bssid IS ? "
+        "SELECT number, time_epoch, protected, ip_src FROM intact_packets WHERE ta = ? AND bssid IS ? "
         "AND subtype BETWEEN 32 AND 47 AND subtype & 4 = 0 AND eapol_msg IS NULL "
         "AND eap_code IS NULL AND dhcp_type IS NULL AND protocols NOT LIKE '%:eapol%' "
         "AND number > ? AND number < ? ORDER BY number LIMIT 1",

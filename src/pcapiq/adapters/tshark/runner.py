@@ -9,7 +9,7 @@ list.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 import os
 from pathlib import Path
@@ -26,6 +26,17 @@ from .executable import creation_flags
 
 KEYS_FILE_NAME = "80211_keys"
 MAX_REASON_CHARS = 2000
+# TShark reads such a file up to the problem, prints every packet, and then reports an error.
+INCOMPLETE_FILES = {
+    "appears to have been cut short": (
+        "The file ends in the middle of a packet: the recording was interrupted, or the file was "
+        "not copied completely. Everything before that was read."
+    ),
+    "appears to be damaged or corrupt": (
+        "The file is damaged. Only the packets before the damage were read."
+    ),
+}
+IncompleteHandler = Callable[[str], None]
 
 
 @contextmanager
@@ -76,13 +87,15 @@ class ProcessRunner:
         env: Mapping[str, str] | None = None,
         label: str = "TShark",
         hide_reason: bool = False,
+        on_incomplete: IncompleteHandler | None = None,
     ) -> Iterator[str]:
         """Yield stdout lines. Closing the iterator early stops the process.
 
         ``stdin_path`` is opened here and connected to the process's stdin.
         Raises ``TsharkTimeoutError`` when the timeout expires and
         ``TsharkExecutionError`` when the process exits with an error after
-        producing all of its output.
+        producing all of its output. When only the end of the capture file is
+        missing or damaged, ``on_incomplete`` is told instead, if given.
         """
         stdin_file = _open_input(stdin_path, label)
         stderr_file = tempfile.TemporaryFile(mode="w+t", encoding="utf-8", errors="replace")  # noqa: SIM115 - closed in finally after the generator ends
@@ -132,7 +145,7 @@ class ProcessRunner:
             reason = stderr_file.read().strip()[:MAX_REASON_CHARS]
             stderr_file.close()
 
-        self._check(label, timed_out.is_set(), return_code, reason, hide_reason)
+        self._check(label, timed_out.is_set(), return_code, reason, hide_reason, on_incomplete)
 
     def run(
         self,
@@ -142,10 +155,16 @@ class ProcessRunner:
         env: Mapping[str, str] | None = None,
         label: str = "TShark",
         hide_reason: bool = False,
+        on_incomplete: IncompleteHandler | None = None,
     ) -> str:
         return "".join(
             self.iter_lines(
-                command, stdin_path=stdin_path, env=env, label=label, hide_reason=hide_reason
+                command,
+                stdin_path=stdin_path,
+                env=env,
+                label=label,
+                hide_reason=hide_reason,
+                on_incomplete=on_incomplete,
             )
         )
 
@@ -158,6 +177,7 @@ class ProcessRunner:
         env: Mapping[str, str] | None = None,
         label: str = "TShark",
         hide_reason: bool = False,
+        on_incomplete: IncompleteHandler | None = None,
     ) -> None:
         """Run a command whose binary stdout is written to ``destination``."""
         stdin_file = _open_input(stdin_path, label)
@@ -187,7 +207,7 @@ class ProcessRunner:
                 timed_out, return_code = True, None
             stderr_file.seek(0)
             reason = stderr_file.read().strip()[:MAX_REASON_CHARS]
-        self._check(label, timed_out, return_code, reason, hide_reason)
+        self._check(label, timed_out, return_code, reason, hide_reason, on_incomplete)
 
     def _check(
         self,
@@ -196,6 +216,7 @@ class ProcessRunner:
         return_code: int | None,
         reason: str,
         hide_reason: bool,
+        on_incomplete: IncompleteHandler | None,
     ) -> None:
         if timed_out:
             raise TsharkTimeoutError(
@@ -206,6 +227,12 @@ class ProcessRunner:
                 },
             )
         if return_code:
+            problem = next(
+                (text for sign, text in INCOMPLETE_FILES.items() if sign in reason), None
+            )
+            if problem is not None and on_incomplete is not None:
+                on_incomplete(problem)
+                return
             raise TsharkExecutionError(
                 f"{label} failed",
                 details={
