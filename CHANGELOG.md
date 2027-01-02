@@ -4,6 +4,35 @@ All notable changes are listed here. The project follows
 [Semantic Versioning](https://semver.org/). Until 1.0, tool names and
 parameters may still change, and every change is recorded here.
 
+## [Unreleased]
+
+Fewer false alarms: short captures, and captures that begin, stop, or miss a
+frame during a login, no longer make a healthy network look broken.
+
+### Added
+- `SEC-UNENCRYPTED-DATA`: readable data on a network that advertises encryption.
+- `NET-DUPLICATE-IP`: two devices that use one IP address, seen in ARP. Needs an
+  open network or decryption keys.
+- `CFG-FT-WITHOUT-KEY-TYPE`: 802.11r offered without a key type that allows it.
+- `diagnose_capture` says how many clients were connected before the capture
+  began, how many connection attempts have no visible ending, when a retry rate
+  rests on too few frames, and when encryption hides IP addresses.
+- `get_wifi_clients` reports `retry_rate_at_least`, the lowest retry rate the
+  captured frames allow with 95% confidence.
+- `benchmarks/cuts.py` cuts healthy captures in 4,006 ways and counts false alarms.
+
+### Changed
+- Retries are flagged, or called critical, only when `retry_rate_at_least` is above
+  the threshold. Before, 3 retries in 20 frames raised a warning. In small
+  captures some findings that were critical are now warnings.
+- The capture index stores ARP senders. Existing indexes are rebuilt once.
+
+### Fixed
+- A capture that stopped during a healthy login was reported as a wrong passphrase,
+  an untrusted certificate, or a silent server. It is now `incomplete`.
+- One missed handshake frame was reported as an unfinished handshake, although the
+  client was connected.
+
 ## [0.3.1] - 2027-01-01
 
 ### Fixed

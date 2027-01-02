@@ -11,6 +11,7 @@ uv run pytest
 | `tests/unit` | Parsers, settings, thresholds, toolsets, the error envelope, and the decryption key file, with no TShark needed |
 | `tests/integration/test_wifi_fixture.py` | Real TShark on `tests/fixtures/wifi/wifi_office.pcap`: networks, clients, findings, and that **every finding's display filter matches exactly its `frame_count`**; also checks that keys never reach TShark's command line |
 | `tests/integration/test_connections.py`, `test_airtime.py`, `test_roaming.py`, `test_network_security.py`, `test_triage.py` | One synthetic capture per topic in which every problem is known: each is found, nothing else is, and the evidence matches TShark |
+| `tests/integration/test_healthy.py` | A healthy capture raises no alarm, wherever it starts or stops and whichever login frame it misses |
 | `tests/integration/test_mcp_protocol.py` | Starts `python -m pcapiq` over stdio as a client would: tool lists per toolset, titles and annotations, a successful call, and an `isError` failure |
 
 Integration tests are skipped when TShark isn't installed. Run
@@ -33,7 +34,8 @@ answers are listed in [tests/fixtures/wifi/README.md](../tests/fixtures/wifi/REA
    protocols including `eapol`.
 2. **Networks:** "List the Wi-Fi networks and their security." Expect four
    BSSIDs: CorpNet (WPA2-PSK, channel 36), GuestOpen (open), a hidden SSID,
-   and LegacyWEP (WEP). Findings: WEP (critical), open network, hidden SSID,
+   and LegacyWEP (WEP). Findings: WEP (critical), unencrypted data on CorpNet
+   (critical), open network, hidden SSID, 802.11r without a key type on CorpNet,
    no 802.11w on the hidden network, and two weak-AP-signal findings.
 3. **Clients:** "Which clients have problems?" Expect `aa:aa:aa:00:00:02`
    (low signal, about 29% retries, deauthenticated with reason 4) and
@@ -54,6 +56,8 @@ first tool call after loading should be `diagnose_capture`:
 - `wifi_airtime.pcap`: channel 6 is over half full; one slow client causes most of it.
 - `wifi_roaming.pcap`: one failed roam, one slow roam, one client bouncing between APs.
 - `wifi_security.pcap`: a deauthentication attack and a rogue AP.
+- `wifi_addresses.pcap`: two clients with the address 10.0.0.5, on an open network.
+- `wifi_healthy.pcap`: no problems found, and notes about what the capture misses.
 
 ## Error cases
 

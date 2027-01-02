@@ -51,13 +51,18 @@ AI:   The most serious problem for users: aa:aa:aa:00:00:03 cannot join CorpNet.
 - **Roaming.** Finds moves between APs on the captured channels, how long it took, whether 802.11r was
   used, and clients that bounce between two APs.
 - **Security.** Detects floods of forged disconnects, open copies of a protected
-  network, WEP, open networks, and missing 802.11w protection.
+  network, unencrypted data on a protected network, WEP, open networks, and missing
+  802.11w protection.
+- **Configuration.** Finds two devices with one IP address (when the traffic is
+  readable), and 802.11r offered without a key type that allows it.
 - **Link quality.** Signal, retry rate, and disconnect reasons for each client.
 
 **Built to be checked**
 
 - Each finding's display filter matches exactly the frames it claims. The tests
   compare this with real TShark.
+- A short or incomplete capture is not blamed on the network: a few retries, or a
+  login the capture did not finish recording, raise no alarm.
 - Each finding says how certain it is, and the limits that triggered it can be
   changed in a [thresholds file](#configuration).
 
@@ -190,11 +195,11 @@ flagged as an error to the client.
 ```json
 {
   "id": "MAC-HIGH-RETRY",
-  "severity": "critical",
+  "severity": "warning",
   "subject": "aa:aa:aa:00:00:02",
   "title": "Client aa:aa:aa:00:00:02 retransmits 29% of its data frames (threshold 10%)",
   "confidence": "high",
-  "metrics": { "retry_rate": 0.2941, "data_frames": 102 },
+  "metrics": { "retry_rate": 0.2941, "retry_rate_at_least": 0.2145, "data_frames": 102 },
   "evidence": {
     "display_filter": "wlan.ta == aa:aa:aa:00:00:02 && wlan.fc.type == 2 && wlan.fc.retry == 1",
     "frame_count": 30,
@@ -247,7 +252,7 @@ Thresholds file (any subset; unknown names are rejected at startup):
 [thresholds]
 low_signal_dbm = -70        # average signal below this is flagged
 very_low_signal_dbm = -80   # ...and is critical below this
-high_retry_rate = 0.10      # data-frame retry fraction flagged
+high_retry_rate = 0.10      # data-frame retry fraction flagged, once enough frames prove it
 very_high_retry_rate = 0.25 # ...and critical above this
 min_frames_for_rates = 20   # minimum frames before judging signal or retries
 slow_connection_ms = 2000   # time to join a network that is flagged
