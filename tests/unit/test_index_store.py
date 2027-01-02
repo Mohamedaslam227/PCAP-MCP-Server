@@ -1,6 +1,7 @@
 """Index build rules that need crafted TShark output."""
 
 from collections.abc import Iterator
+import contextlib
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -60,6 +61,28 @@ class IndexStoreTests(unittest.TestCase):
         with self.store(rows).get(self.capture).connect() as db:
             found = [row[0] for row in db.execute("SELECT time_epoch FROM packets")]
         self.assertEqual(found, [0.0, 5.5, 5.5, 6.5, 6.5])
+
+    def test_two_processes_may_index_the_same_capture(self) -> None:
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        rows = [{"frame.number": "1"}]
+
+        def store(tshark: FakeTshark) -> SqliteIndexStore:
+            return SqliteIndexStore(tshark, Path(directory.name), 1 << 30, 3600)  # type: ignore[arg-type]
+
+        other = store(FakeTshark(rows))
+        reading = contextlib.ExitStack()
+        self.addCleanup(reading.close)
+        capture = self.capture
+
+        class Slower(FakeTshark):
+            def iter_fields(self, *_: object, **__: object) -> Iterator[dict[str, str]]:
+                yield from super().iter_fields()
+                # The other process finishes first, and is still reading its index.
+                reading.enter_context(other.get(capture).connect())
+
+        self.assertEqual(store(Slower(rows)).get(capture).packet_count, 1)
+        self.assertEqual(list(Path(directory.name).glob("*.tmp")), [])
 
     def test_peek_never_builds(self) -> None:
         store = self.store([{"frame.number": "1"}])

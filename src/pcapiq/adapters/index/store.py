@@ -348,7 +348,15 @@ class SqliteIndexStore:
             temporary.unlink(missing_ok=True)
             raise
         connection.close()
-        os.replace(temporary, path)
+        try:
+            os.replace(temporary, path)
+        except PermissionError:
+            # Another PcapIQ process built the same index and has it open (Windows).
+            temporary.unlink(missing_ok=True)
+            existing = self._open_existing(path)
+            if existing is None:
+                raise
+            return existing
         self._enforce_cache_limit(keep=path)
 
         elapsed = time.perf_counter() - started
