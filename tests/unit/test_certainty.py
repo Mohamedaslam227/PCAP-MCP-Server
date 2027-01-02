@@ -6,6 +6,7 @@ import unittest
 from pcapiq.application.services.certainty import (
     MESSAGE_COLUMNS,
     accepted_silently,
+    is_copy,
     lowest_likely_rate,
     went_unanswered,
 )
@@ -14,7 +15,7 @@ AP, CLIENT = "00:11:22:33:44:01", "aa:aa:aa:00:00:01"
 
 
 def message(at: float, **values: Any) -> dict[str, Any]:
-    return dict.fromkeys((*MESSAGE_COLUMNS, "eap_code")) | {"time_epoch": at} | values
+    return dict.fromkeys((*MESSAGE_COLUMNS, "eap_code", "seq")) | {"time_epoch": at} | values
 
 
 def key(at: float, number: int) -> dict[str, Any]:
@@ -60,6 +61,15 @@ class UnansweredTests(unittest.TestCase):
         ask = {"ta": CLIENT, "subtype": 0x0B, "auth_seq": 1}
         self.check([message(at, **ask) for at in (0.0, 0.002, 0.005)], 0.1, False)
         self.check([message(at, **ask) for at in (0.0, 0.2, 0.4)], 0.5, True)
+
+    def test_a_frame_heard_by_two_adapters_is_one_message(self) -> None:
+        first, second = key(0.0, 1) | {"seq": 7}, key(1.0, 1) | {"seq": 8}
+        echo = {"time_epoch": 0.03}
+        for other, expected in ((first, False), (second, True)):
+            rows = [first, first | echo, second, other | {"time_epoch": 1.03}]
+            self.check(rows, 1.1, not expected)
+            self.assertIs(is_copy(rows[3], rows[2]), expected)  # type: ignore[arg-type]
+        self.assertFalse(is_copy(key(0.0, 1) | {"seq": 0}, key(0.03, 1) | {"seq": 0}))  # type: ignore[arg-type]
 
     def test_eap_needs_a_long_silence(self) -> None:
         login = [message(at, ta=CLIENT, subtype=0x28, eap_code=2) for at in (0.0, 0.1, 0.2)]

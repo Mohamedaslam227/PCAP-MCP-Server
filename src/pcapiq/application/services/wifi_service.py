@@ -16,6 +16,7 @@ from typing import Any
 from pcapiq.application.services.address_conflicts import address_conflicts
 from pcapiq.application.services.certainty import (
     accepted_silently,
+    gave_up,
     last_heard,
     lowest_likely_rate,
     went_unanswered,
@@ -178,7 +179,10 @@ def _handshake_failed(db: sqlite3.Connection, mac: str, events: _ClientEvents) -
         return False
     later = [row for row in events.disconnects if row["number"] > last["number"]]
     if later:
-        return not later[0]["protected"]  # an encrypted goodbye needs the keys
+        # An encrypted goodbye needs the keys.
+        return not later[0]["protected"] and gave_up(
+            events.handshake, later[0], by_ap=later[0]["ta"] != mac
+        )
     heard = last_heard(db, last["bssid"])
     return went_unanswered(events.handshake, heard) and not accepted_silently(
         events.handshake, heard
@@ -764,7 +768,7 @@ class WifiService:
                     category="security",
                     subject=mac,
                     title=(
-                        f"Client {mac} never completed the 4-way handshake "
+                        f"Client {mac} did not complete the 4-way handshake "
                         f"(messages seen: {', '.join(f'M{number}' for number in handshake)})"
                         + (
                             "; the AP sent reason 15 (4-way handshake timeout), which usually "

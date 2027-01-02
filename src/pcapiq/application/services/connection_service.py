@@ -16,6 +16,8 @@ from typing import Any, NamedTuple
 
 from pcapiq.application.services.certainty import (
     accepted_silently,
+    gave_up,
+    is_copy,
     last_heard,
     went_unanswered,
 )
@@ -111,7 +113,7 @@ PSK_AKMS = frozenset({2, 4, 6, 19, 20})
 
 JOIN_COLUMNS = (
     "number, time_epoch, subtype, ta, ra, bssid, auth_alg, auth_seq, status_code, reason_code, "
-    "current_ap, mobility_domain, eap_code, eap_type, eapol_msg, dhcp_type, dhcp_id, protected"
+    "current_ap, mobility_domain, eap_code, eap_type, eapol_msg, dhcp_type, dhcp_id, protected, seq"
 )
 
 # Display filter that selects exactly the frames collected for each step.
@@ -122,6 +124,10 @@ STEP_FILTERS = {
     "key_handshake": "wlan_rsna_eapol.keydes.msgnr",
     "dhcp": "dhcp.option.dhcp",
 }
+
+
+CLOCK_SET_BACK_SECONDS = 1.0
+CLOCK_DIFFERENCE_SECONDS = 0.1
 
 
 @dataclass
@@ -333,10 +339,28 @@ def _step_of(row: sqlite3.Row) -> str | None:
     return "dhcp" if row["dhcp_type"] is not None else None
 
 
+def _in_time_order(rows: Sequence[sqlite3.Row]) -> list[sqlite3.Row]:
+    """The rows by time. Frames from two adapters may be stored slightly out of order.
+
+    A larger step back means that the clock was set, and then the order of the
+    capture is right.
+    """
+    ordered: list[sqlite3.Row] = []
+    part: list[sqlite3.Row] = []
+    latest = float("-inf")
+    for row in rows:
+        if row["time_epoch"] < latest - CLOCK_SET_BACK_SECONDS:
+            ordered += sorted(part, key=lambda item: item["time_epoch"])
+            part, latest = [], float("-inf")
+        part.append(row)
+        latest = max(latest, row["time_epoch"])
+    return ordered + sorted(part, key=lambda item: item["time_epoch"])
+
+
 def split_attempts(mac: str, rows: Sequence[sqlite3.Row]) -> list[Attempt]:
     attempts: list[Attempt] = []
     current: Attempt | None = None
-    for row in rows:
+    for row in _in_time_order(rows):
         step = _step_of(row)
         if step is None:  # deauthentication or disassociation
             if current is not None and current.bssid in (None, row["bssid"]):
@@ -357,6 +381,17 @@ def _starts_attempt(mac: str, current: Attempt, step: str, row: sqlite3.Row) -> 
         return True
     if row["ta"] != mac:
         return False  # only the client starts an attempt
+    seen = current.frames[step]
+    if any(is_copy(row, item) for item in seen):
+        return False
+    if (
+        seen
+        and not any(item["ta"] == mac for item in seen)
+        and 0 <= row["time_epoch"] - seen[0]["time_epoch"] < CLOCK_DIFFERENCE_SECONDS
+    ):
+        # The AP has answered a request that was not seen. With two adapters whose clocks
+        # differ a little, this is that request, and not another try.
+        return False
     later = [
         name for name in ("association", "eap", "key_handshake", "dhcp") if current.frames[name]
     ]
@@ -431,8 +466,13 @@ def judge_attempt(
 
     problem = next((step for step in steps if step.status == "failed"), None)
     stalled = next((step for step in steps if step.status == "incomplete"), None)
-    # A stalled step is a failure once the client gave up, was disconnected, or moved on.
-    if problem is None and stalled is not None and (attempt.disconnect is not None or not is_last):
+    ended = attempt.disconnect
+    if (
+        problem is None
+        and stalled is not None
+        and (ended is not None or not is_last)
+        and gave_up(stalled.frames, ended, by_ap=ended is not None and ended["ta"] != mac)
+    ):
         problem = stalled
     if (
         problem is None
@@ -539,6 +579,9 @@ def _accept_what_later_steps_prove(
     proven_by_data = any(
         row is not None and row["protected"] for row in (attempt.first_data, attempt.disconnect)
     )
+    # A client has an address when it sends from one. 169.254 is what it picks without DHCP.
+    address = attempt.first_data["ip_src"] if attempt.first_data is not None else None
+    has_address = bool(address) and not address.startswith(("0.", "169.254."))
     latest = max((order.index(step.name) for step in steps), default=-1)
     for step in steps:
         if step.status != "incomplete":
@@ -549,7 +592,8 @@ def _accept_what_later_steps_prove(
             and attempt.disconnect is None
             and accepted_silently(step.frames, heard)
         )
-        if later or silent or (proven_by_data and step.name != "dhcp"):
+        proven = has_address if step.name == "dhcp" else proven_by_data
+        if later or silent or proven:
             step.status, step.problem = "inferred", None
 
 
@@ -573,14 +617,15 @@ def _describe(outcome: str, steps: list[_Step], missing_keys: bool, stalled: _St
 
 
 def _step_evidence(mac: str, step: _Step):  # type: ignore[no-untyped-def]
-    first, last = step.frames[0]["number"], step.frames[-1]["number"]
+    numbers = [row["number"] for row in step.frames]
     who = f"wlan.addr == {mac}"
     if step.name == "dhcp":
         ids = sorted({row["dhcp_id"] for row in step.frames})
         who = "(" + " || ".join(f"dhcp.id == 0x{value:08x}" for value in ids) + ")"
     return evidence_from(
-        f"{STEP_FILTERS[step.name]} && {who} && frame.number >= {first} && frame.number <= {last}",
-        step.frames,
+        f"{STEP_FILTERS[step.name]} && {who} && frame.number >= {min(numbers)} && "
+        f"frame.number <= {max(numbers)}",
+        sorted(step.frames, key=lambda row: row["number"]),
     )
 
 
