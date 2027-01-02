@@ -42,7 +42,7 @@ from uuid import uuid4
 from pcapiq.adapters.tshark import TsharkClient
 from pcapiq.schemas.models import CaptureInfo
 
-from .fields import INDEX_FIELDS, LOOKUP_COLUMNS
+from .fields import INDEX_FIELDS, LOOKUP_COLUMNS, to_float
 
 INDEX_VERSION = 9
 BATCH_SIZE = 5000
@@ -286,6 +286,7 @@ class SqliteIndexStore:
             }
             multi_valued: set[str] = set()
             problems: list[str] = []
+            time_text = "0"
             for row in self._tshark.iter_fields(
                 capture,
                 [name for _, name in extracted],
@@ -302,6 +303,10 @@ class SqliteIndexStore:
                 for column in repeated:
                     multi_valued.add(column)
                     del single_valued[column]
+                # Some packets have no readable time. Every analysis needs one.
+                if to_float(row["frame.time_epoch"]) is None:
+                    row["frame.time_epoch"] = time_text
+                time_text = row["frame.time_epoch"]
                 batch.append(tuple(field.convert(row[name]) for field, name in extracted))
                 packet_count += 1
                 if len(batch) >= BATCH_SIZE:

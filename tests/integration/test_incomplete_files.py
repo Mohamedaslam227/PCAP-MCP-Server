@@ -191,6 +191,21 @@ class IncompleteFileTests(unittest.TestCase):
                 evidence = item["evidence"]
                 self.assertEqual(self.count(evidence["display_filter"]), evidence["frame_count"])
 
+    def test_packets_without_a_time(self) -> None:
+        header, packets = split("wifi_connections.pcap")
+        link_type = struct.unpack_from("<I", header, 20)[0]
+        blocks = [
+            block(0x0A0D0D0A, struct.pack("<IHHq", 0x1A2B3C4D, 1, 0, -1)),
+            block(1, struct.pack("<HHI", link_type, 0, 65535)),
+        ]
+        for packet in packets:  # simple packet blocks
+            content = packet[PACKET_HEADER:]
+            blocks.append(block(3, struct.pack("<I", len(content)) + content))
+        self.load(b"".join(blocks), ".pcapng")
+        self.assertEqual(self.triage.diagnose("x")["packet_count"], len(packets))
+        self.assertEqual(self.analysis.overview("x")["packet_count"], len(packets))
+        self.assertIsNone(self.analysis.time_range("x")["first_packet"])
+
     def test_frames_out_of_order_keep_the_evidence_exact(self) -> None:
         for name in ("wifi_roaming.pcap", "wifi_connections.pcap"):
             header, packets = split(name)

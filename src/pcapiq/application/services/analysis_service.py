@@ -167,6 +167,8 @@ class AnalysisService:
                 start, end = db.execute(
                     "SELECT MIN(time_epoch), MAX(time_epoch) FROM packets"
                 ).fetchone()
+            if not end:  # no packet has a time
+                start = end = None
             duration = end - start if start is not None else None
         distribution: list[dict[str, Any]] = []
 

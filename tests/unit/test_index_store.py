@@ -51,6 +51,16 @@ class IndexStoreTests(unittest.TestCase):
             self.assertFalse(index.answers_exactly(["ta", "sa"]))
             self.assertTrue(index.answers_exactly(["ta", "ra", "bssid"]))
 
+    def test_packets_without_a_readable_time_take_the_time_before(self) -> None:
+        times = ("", "5.5", "-1.(1594215296 nanoseconds)", "6.5", "")
+        rows = [
+            {"frame.number": str(number), "frame.time_epoch": time}
+            for number, time in enumerate(times, start=1)
+        ]
+        with self.store(rows).get(self.capture).connect() as db:
+            found = [row[0] for row in db.execute("SELECT time_epoch FROM packets")]
+        self.assertEqual(found, [0.0, 5.5, 5.5, 6.5, 6.5])
+
     def test_peek_never_builds(self) -> None:
         store = self.store([{"frame.number": "1"}])
         self.assertIsNone(store.peek(self.capture))

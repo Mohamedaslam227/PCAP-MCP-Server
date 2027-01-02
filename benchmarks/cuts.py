@@ -106,7 +106,7 @@ def measure(path: Path) -> dict[str, Any]:
         CaptureService(repository, CaptureFileSystem()).load(str(path), "capture")
         index = CutIndex(store.get(repository.get("capture")).path)
     parts: Any = (
-        SimpleNamespace(get=lambda _: SimpleNamespace(capture_id="capture")),
+        SimpleNamespace(get=lambda _: SimpleNamespace(capture_id="capture", decryption_keys=())),
         index,
         load_thresholds(None),
     )

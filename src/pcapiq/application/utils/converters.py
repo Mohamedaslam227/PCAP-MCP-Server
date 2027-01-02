@@ -23,7 +23,10 @@ def as_float(value: Any) -> float | None:
 def epoch_to_iso(timestamp: float | None) -> str | None:
     if timestamp is None:
         return None
-    return datetime.fromtimestamp(timestamp, tz=UTC).isoformat()
+    try:
+        return datetime.fromtimestamp(timestamp, tz=UTC).isoformat()
+    except (OverflowError, ValueError, OSError):  # a damaged time, such as the year 200,000
+        return None
 
 
 def timestamp_value(value: Any) -> float | None:
