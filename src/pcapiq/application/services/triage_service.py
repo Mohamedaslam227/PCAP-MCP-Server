@@ -251,6 +251,22 @@ def _limits(
         limits.append(
             "No beacons were captured, so network names and security settings are unknown."
         )
+    thresholds = clients["thresholds_used"]
+    unproven = sum(
+        1
+        for item in clients["clients"]
+        if (item["retry_rate"] or 0) > thresholds["high_retry_rate"]
+        and (
+            item["data_frames"] < thresholds["min_frames_for_rates"]
+            or item["retry_rate_at_least"] <= thresholds["high_retry_rate"]
+        )
+    )
+    if unproven:
+        limits.append(
+            f"{unproven} client(s) retransmitted more than {thresholds['high_retry_rate']:.0%} of "
+            "their data frames, but sent too few frames to tell a problem from chance. Capture "
+            "for longer to be sure."
+        )
     if truncated_packets:
         limits.append(
             f"{truncated_packets} packet(s) were cut short when captured, so details may be missing."

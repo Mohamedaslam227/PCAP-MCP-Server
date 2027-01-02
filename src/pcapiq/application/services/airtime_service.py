@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 import sqlite3
 from typing import Any
 
+from pcapiq.application.services.certainty import lowest_likely_rate
 from pcapiq.application.services.wifi_service import (
     SUBTYPE_BEACON,
     SUBTYPE_PROBE_RESPONSE,
@@ -246,7 +247,10 @@ class AirtimeService:
         data_frames = sum(talker.data_frames for talker in item.talkers.values())
         if data_airtime < MINIMUM_DATA_UTILIZATION * seconds * 1e6:
             return findings
-        if data_frames >= limits["min_frames_for_rates"] and retries > limits["high_retry_airtime"]:
+        if (
+            data_frames >= limits["min_frames_for_rates"]
+            and lowest_likely_rate(retries, data_frames) > limits["high_retry_airtime"]
+        ):
             findings.append(
                 Finding(
                     id="AIR-RETRY-OVERHEAD",

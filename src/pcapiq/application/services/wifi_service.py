@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 import sqlite3
 from typing import Any
 
+from pcapiq.application.services.certainty import lowest_likely_rate
 from pcapiq.application.services.network_security import NetworkSecurity, security_findings
 from pcapiq.application.services.packet_service import normalize_mac
 from pcapiq.application.utils.converters import epoch_to_iso
@@ -577,6 +578,11 @@ class WifiService:
 
         data_frames = row["data_frames"] or 0
         retry_rate = round(row["data_retries"] / data_frames, 4) if data_frames else None
+        retry_at_least = (
+            round(lowest_likely_rate(row["data_retries"] / data_frames, data_frames), 4)
+            if data_frames
+            else None
+        )
         signal_avg = round(row["signal_avg"], 1) if row["signal_avg"] is not None else None
         disconnects = [
             {
@@ -599,6 +605,7 @@ class WifiService:
             "tx_bytes": row["tx_bytes"],
             "data_frames": data_frames,
             "retry_rate": retry_rate,
+            "retry_rate_at_least": retry_at_least,
             "signal_dbm": {
                 "average": signal_avg,
                 "minimum": row["signal_min"],
@@ -637,11 +644,12 @@ class WifiService:
             )
 
         high, very_high = thresholds["high_retry_rate"], thresholds["very_high_retry_rate"]
-        if retry_rate is not None and data_frames >= minimum and retry_rate > high:
+        # A few retries in a short capture are chance, so the rate must surely exceed the limit.
+        if retry_at_least is not None and data_frames >= minimum and retry_at_least > high:
             findings.append(
                 Finding(
                     id="MAC-HIGH-RETRY",
-                    severity="critical" if retry_rate > very_high else "warning",
+                    severity="critical" if retry_at_least > very_high else "warning",
                     category="mac",
                     subject=mac,
                     title=(
@@ -649,7 +657,11 @@ class WifiService:
                         f"(threshold {high:.0%})"
                     ),
                     confidence="high",
-                    metrics={"retry_rate": retry_rate, "data_frames": data_frames},
+                    metrics={
+                        "retry_rate": retry_rate,
+                        "retry_rate_at_least": retry_at_least,
+                        "data_frames": data_frames,
+                    },
                     evidence=_evidence(
                         db,
                         f"wlan.ta == {mac} && wlan.fc.type == 2 && wlan.fc.retry == 1",
