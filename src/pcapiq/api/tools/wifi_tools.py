@@ -61,8 +61,13 @@ def get_wifi_clients(capture_id: str, bssid: str = "", limit: int = 100) -> dict
     retry rate, received signal statistics, 4-way handshake messages seen, and
     deauthentication/disassociation events with decoded reason codes.
     Findings flag low signal, high retry rate, incomplete handshakes (for
-    example a wrong passphrase), disconnects, and failed authentication or
-    association, each with a Wireshark display filter and example frames.
+    example a wrong passphrase), disconnects, failed authentication or
+    association, and two devices using one IP address, each with a Wireshark
+    display filter and example frames. ``retry_rate_at_least`` is the lowest
+    retry rate the captured frames allow with 95% confidence; only that is
+    compared with the threshold, so a few retries in a short capture raise no
+    alarm. IP addresses are visible on open networks and after
+    ``set_decryption_keys``.
 
     Args:
         capture_id: ID of a currently loaded capture.

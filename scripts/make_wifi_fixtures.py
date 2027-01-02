@@ -17,6 +17,7 @@ import struct
 import sys
 
 from scapy.all import (  # type: ignore[import-untyped]
+    ARP,
     BOOTP,
     DHCP,
     IP,
@@ -817,6 +818,38 @@ def healthy_scenario() -> list[object]:
     return timeline.sorted_frames()
 
 
+# ----------------------------------------------------------------- address scenario
+AP_SHOP = "00:11:22:33:aa:01"  # Shop, open, channel 6
+
+
+def addresses_scenario() -> list[object]:
+    """Two clients with one IP address, and addresses that change hands for good reasons."""
+    timeline = Timeline()
+    for index in range(10):
+        timeline.add(index * 0.5, beacon(AP_SHOP, b"Shop", 6, -50, privacy=False, rsn=False))
+
+    def claim(at: float, mac: str, address: str) -> None:
+        body = ARP(op=1, hwsrc=mac, psrc=address, hwdst="00:00:00:00:00:00", pdst="10.0.0.1")
+        Exchange(timeline, mac, AP_SHOP, 6).data(at, 0x0806, body, from_ap=False, broadcast=True)
+
+    def client(number: int) -> str:
+        return f"fa:fa:fa:00:00:{number:02x}"
+
+    for index in range(3):  # 1 and 2 are both configured with 10.0.0.5
+        claim(0.1 + index, client(1), "10.0.0.5")
+        claim(0.6 + index, client(2), "10.0.0.5")
+    for index in range(2):  # 3 leaves, and DHCP gives its address to 4
+        claim(0.2 + index * 0.2, client(3), "10.0.0.6")
+        claim(2.2 + index * 0.2, client(4), "10.0.0.6")
+    for index in range(2):  # 5 and 6 ask whether an address is free
+        claim(0.3 + index, client(5), "0.0.0.0")  # noqa: S104 - ARP probe
+        claim(0.7 + index, client(6), "0.0.0.0")  # noqa: S104 - ARP probe
+    for index in range(2):  # two routers share one address (VRRP)
+        claim(0.4 + index, "00:00:5e:00:01:01", "10.0.0.1")
+        claim(0.8 + index, client(7), "10.0.0.1")
+    return timeline.sorted_frames()
+
+
 def main() -> int:
     OUTPUT.mkdir(parents=True, exist_ok=True)
     scenarios = {
@@ -826,6 +859,7 @@ def main() -> int:
         "wifi_roaming.pcap": roaming_scenario,
         "wifi_security.pcap": security_scenario,
         "wifi_healthy.pcap": healthy_scenario,
+        "wifi_addresses.pcap": addresses_scenario,
     }
     for name, scenario in scenarios.items():
         destination = OUTPUT / name

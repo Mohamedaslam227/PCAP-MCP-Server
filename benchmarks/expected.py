@@ -39,6 +39,12 @@ SYNTHETIC: dict[str, set[tuple[str, str]]] = {
         ("SEC-MIXED-SECURITY", "Office"),
         ("SEC-OPEN-NETWORK", "00:11:22:33:88:03"),
     },
+    "wifi_addresses.pcap": {
+        ("NET-DUPLICATE-IP", "10.0.0.5"),
+        ("SEC-OPEN-NETWORK", "00:11:22:33:aa:01"),
+    },
+    # Healthy, but short and incomplete: nothing may be reported.
+    "wifi_healthy.pcap": set(),
     "wifi_office.pcap": {
         ("SEC-WEP", "00:11:22:33:44:04"),
         ("SEC-UNENCRYPTED-DATA", "00:11:22:33:44:01"),

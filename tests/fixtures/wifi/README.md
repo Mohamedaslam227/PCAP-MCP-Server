@@ -82,6 +82,18 @@ Used by `analyze_roaming`. Network "Campus" (802.1X, 802.11r) has AP
 | 7 | Joins the network "Visitors" | not a roam |
 | 8 | Joins the other AP after 31 s of silence | not a roam |
 
+## `wifi_addresses.pcap`: who uses which IP address
+
+Used by `get_wifi_clients`. An open network "Shop" (`00:11:22:33:aa:01`), where
+ARP is readable. Clients are `fa:fa:fa:00:00:0N`.
+
+| N | What happens | Expected |
+|---|---|---|
+| 1, 2 | Both keep using 10.0.0.5, in turn | `NET-DUPLICATE-IP` |
+| 3, 4 | 10.0.0.6 passes from one to the other once (DHCP) | none |
+| 5, 6 | Both ask whether an address is free (sender 0.0.0.0) | none |
+| 7 | Shares 10.0.0.1 with the VRRP address `00:00:5e:00:01:01` | none |
+
 ## `wifi_healthy.pcap`: nothing wrong, but a short and incomplete capture
 
 Used to check that healthy networks raise no alarms. Ten seconds, clients

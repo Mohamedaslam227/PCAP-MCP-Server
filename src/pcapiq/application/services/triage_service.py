@@ -49,6 +49,7 @@ KINDS: dict[str, _Kind] = {
     "ROAM-PING-PONG": _Kind("Clients bounced between APs", "analyze_roaming"),
     "MAC-HIGH-RETRY": _Kind("Clients retransmit a lot", "get_wifi_clients"),
     "RF-LOW-CLIENT-SIGNAL": _Kind("Clients have a weak signal", "get_wifi_clients"),
+    "NET-DUPLICATE-IP": _Kind("Addresses used by two devices", "get_wifi_clients"),
     "AIR-SLOW-CLIENT": _Kind(
         "Slow clients take most of the airtime", "analyze_channel_airtime", "network"
     ),
@@ -109,9 +110,11 @@ class TriageService:
         validate_limit(limit)
         capture = self._repository.get(capture_id)
         with self._index.get(capture).connect() as db:
-            packets, first, last, wifi_frames, truncated = db.execute(
+            packets, first, last, wifi_frames, truncated, encrypted, addresses = db.execute(
                 "SELECT COUNT(*), MIN(time_epoch), MAX(time_epoch), COUNT(subtype), "
-                "COALESCE(SUM(cap_len < len), 0) FROM packets"
+                "COALESCE(SUM(cap_len < len), 0), "
+                "COALESCE(SUM(subtype BETWEEN 32 AND 47 AND protected), 0), COUNT(arp_src_ip) "
+                "FROM packets"
             ).fetchone()
         base = {
             "capture_id": capture.capture_id,
@@ -141,6 +144,12 @@ class TriageService:
             for finding in source["findings"]
         ]
         problems = _rank(_without_restatements(findings))
+        limits = _limits(networks, clients, connections, airtime, roaming, truncated)
+        if encrypted and not addresses:
+            limits.append(
+                "The data is encrypted, so IP addresses and DHCP could not be checked. "
+                "set_decryption_keys makes them readable if you have the network's passphrase."
+            )
         return {
             **base,
             "verdict": _verdict(problems),
@@ -154,7 +163,7 @@ class TriageService:
             "problem_count": len(problems),
             "problems": problems[:limit],
             "truncated": len(problems) > limit,
-            "limits": _limits(networks, clients, connections, airtime, roaming, truncated),
+            "limits": limits,
         }
 
 

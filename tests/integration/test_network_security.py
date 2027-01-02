@@ -69,6 +69,25 @@ class NetworkSecurityTests(unittest.TestCase):
         self.assertEqual(unclear["metrics"]["most_within_one_second"], 15)
         self.assertNotIn("no management frame protection", unclear["title"])
 
+    def test_duplicate_address_needs_two_devices_that_keep_using_it(self) -> None:
+        captures = CaptureService(self.repository, CaptureFileSystem())
+        captures.load(str(FIXTURES / "wifi_addresses.pcap"), "addresses")
+        findings = self.service.clients("addresses")["findings"]
+        self.assertEqual(
+            [(item["id"], item["subject"]) for item in findings], [("NET-DUPLICATE-IP", "10.0.0.5")]
+        )
+        devices = ["fa:fa:fa:00:00:01", "fa:fa:fa:00:00:02"]
+        self.assertEqual(findings[0]["metrics"], {"devices": devices, "claims": 6})
+        evidence = findings[0]["evidence"]
+        rows = self.tshark.iter_fields(
+            self.repository.get("addresses"), ["frame.number"], evidence["display_filter"]
+        )
+        self.assertEqual(sum(1 for _ in rows), evidence["frame_count"])
+        for bssid, expected in (("00:11:22:33:aa:01", 1), ("00:11:22:33:aa:02", 0)):
+            self.assertEqual(
+                len(self.service.clients("addresses", bssid)["findings"]), expected, bssid
+            )
+
     def test_mixed_security(self) -> None:
         mixed = self.by_subject("SEC-MIXED-SECURITY")
         self.assertEqual(

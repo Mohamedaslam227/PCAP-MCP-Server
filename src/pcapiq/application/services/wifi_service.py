@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 import sqlite3
 from typing import Any
 
+from pcapiq.application.services.address_conflicts import address_conflicts
 from pcapiq.application.services.certainty import (
     accepted_silently,
     last_heard,
@@ -531,6 +532,9 @@ class WifiService:
                 )
                 clients.append(client)
                 findings.extend(client_findings)
+            findings.extend(
+                address_conflicts(db, {mac for mac, _, _ in entries} if bssid_filter else None)
+            )
 
         return {
             "capture_id": capture.capture_id,
