@@ -45,6 +45,8 @@ frame during a login, no longer make a healthy network look broken.
   garbled addresses. They now count as airtime only.
 - In captures with shortened packets, protected networks were reported as open or
   WEP. Their security is now `Unknown (beacons cut short)`.
+- Captures with packets that have no readable time are analyzed instead of refused.
+- Two PcapIQ processes can open the same new capture at the same time on Windows.
 - Very large packet or stream numbers, and filters with a NUL character, returned
   an internal error instead of an explanation.
 
